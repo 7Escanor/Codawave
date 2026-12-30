@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.Properties
+
 version = 31
 
 cloudstream {
@@ -13,7 +16,7 @@ cloudstream {
 val localOrEnv: (String) -> String = { key ->
     val props = rootProject.file("local.properties")
     val fromProps = if (props.exists()) {
-        java.util.Properties().also { p -> props.inputStream().use { p.load(it) } }
+        Properties().also { p -> props.inputStream().use { p.load(it) } }
             .getProperty(key)
             .orEmpty()
     } else ""
@@ -21,7 +24,7 @@ val localOrEnv: (String) -> String = { key ->
 }
 
 val encodeSecret: (String) -> String = { value ->
-    java.util.Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
+    Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
 }
 
 val tmdbToken = localOrEnv("TMDB_TOKEN")
