@@ -486,69 +486,451 @@ class IdlixProvider : MainAPI() {
         logLong("play-info", playResp.text, 1)
         var cookies = playResp.cookies
         val playInfo = playResp.parsedSafe<Res>()
-        val gateToken = playInfo?.gateToken?.takeIf { it.isNotBlank() } ?: return flowFail
 
-        val claimHint = (tryParseJson<Map<String, Any?>>(playResp.text) ?: emptyMap())
-            .entries.firstOrNull { it.key.contains("claim", true) && it.value is String }
-            ?.value as? String
-        val candidates = (listOfNotNull(claimHint) +
-                listOf("/api/watch/session/claim", "/api/watch/claim"))
-            .map { it.trimEnd('/') }
-            .distinct()
+        // Guest playback selalu meminta verifikasi Turnstile; langsung pakai WebView.
+        if (playInfo?.verification != null ||
+            playResp.text.contains("VERIFICATION_REQUIRED", true)
+        ) return flowVerify
 
-        // 2) tunggu sampai unlock
-        val now = playInfo?.serverNow.toTimeMs()
-        val unlock = playInfo?.unlockAt.toTimeMs()
-        val waitMs = if (now != null && unlock != null) (unlock - now).coerceIn(0, 60_000) else 0L
-        val remaining = (waitMs + 500 - (System.currentTimeMillis() - t0)).coerceAtLeast(0)
-        Log.d(tag, "wait ${remaining}ms")
-        delay(remaining)
-
-        // 3) claim
         var claim: RedeemRes? = null
-        var direct: Iframe? = null
-        var verification = false
-        outer@ for (path in candidates) {
-            val url = if (path.startsWith("http")) path else origin + path
-            val r = postJson(url, mapOf("gateToken" to gateToken), headers, cookies)
-            Log.d(tag, "claim $path ${r.code}: ${r.text.take(500)}")
-            cookies = cookies + r.cookies
-            if (r.code == 404) continue
-            if (r.code == 403 && r.text.contains("VERIFICATION_REQUIRED", true)) {
-                verification = true
-                break@outer
-            }
-            val c = r.parsedSafe<RedeemRes>()
-            if (!c?.claim.isNullOrBlank() && !c?.redeemUrl.isNullOrBlank()) {
-                claim = c; break@outer
-            }
-            val d = r.parsedSafe<Iframe>()
-            if (!d?.url.isNullOrBlank()) {
-                direct = d; break@outer
-            }
+        var direct: Iframe? = playInfo?.let {
+            if (it.code == "ok" && !it.url.isNullOrBlank()) {
+                Iframe(url = it.url, expiresAt = it.expiresAt, subtitles = it.subtitles)
+            } else null
         }
 
-        if (verification) return flowVerify
+        if (claim == null && direct == null) {
+            if (!playInfo?.claim.isNullOrBlank() && !playInfo?.redeemUrl.isNullOrBlank()) {
+                claim = RedeemRes(
+                    kind = "pentos",
+                    claim = playInfo?.claim,
+                    redeemUrl = playInfo?.redeemUrl,
+                    videoId = playInfo?.videoId,
+                )
+            } else {
+                val gateToken = playInfo?.gateToken?.takeIf { it.isNotBlank() } ?: return flowFail
+
+                val claimHint = (tryParseJson<Map<String, Any?>>(playResp.text) ?: emptyMap())
+                    .entries.firstOrNull { it.key.contains("claim", true) && it.value is String }
+                    ?.value as? String
+                val candidates = (listOfNotNull(claimHint) +
+                        listOf("/api/watch/session/claim", "/api/watch/claim"))
+                    .map { it.trimEnd('/') }
+                    .distinct()
+
+                // 2) tunggu sampai unlock
+                val now = playInfo?.serverNow.toTimeMs()
+                val unlock = playInfo?.unlockAt.toTimeMs()
+                val waitMs = if (now != null && unlock != null) (unlock - now).coerceIn(0, 60_000) else 0L
+                val remaining = (waitMs + 500 - (System.currentTimeMillis() - t0)).coerceAtLeast(0)
+                Log.d(tag, "wait ${remaining}ms")
+                delay(remaining)
+
+                // 3) claim
+                var verification = false
+                outer@ for (path in candidates) {
+                    val url = if (path.startsWith("http")) path else origin + path
+                    val r = postJson(url, mapOf("gateToken" to gateToken), headers, cookies)
+                    Log.d(tag, "claim $path ${r.code}: ${r.text.take(500)}")
+                    cookies = cookies + r.cookies
+                    if (r.code == 404) continue
+                    if (r.code == 403 && r.text.contains("VERIFICATION_REQUIRED", true)) {
+                        verification = true
+                        break@outer
+                    }
+                    val c = r.parsedSafe<RedeemRes>()
+                    if (!c?.claim.isNullOrBlank() && !c?.redeemUrl.isNullOrBlank()) {
+                        claim = c; break@outer
+                    }
+                    val d = r.parsedSafe<Iframe>()
+                    if (!d?.url.isNullOrBlank()) {
+                        direct = d; break@outer
+                    }
+                }
+                if (verification) return flowVerify
+            }
+        }
 
         if (direct != null) {
             return if (emitStream(origin, origin, direct, subtitleCallback, callback)) flowOk else flowFail
         }
 
         val claimToken = claim?.claim?.takeIf { it.isNotBlank() } ?: return flowFail
-        val redeemUrl = claim?.redeemUrl?.takeIf { it.isNotBlank() }
-            ?.let { if (it.startsWith("http")) it else origin + it } ?: return flowFail
+        val redeemUrl = resolveRedeemUrl(origin, claim?.redeemUrl) ?: return flowFail
         val redeemOrigin = redeemUrl.originOf()
 
         // 4) redeem
-        val rr = postJson(redeemUrl, mapOf("claim" to claimToken), headers, cookies)
+        val rr = postJson(
+            redeemUrl,
+            mapOf("claim" to claimToken, "mode" to "browser"),
+            headers,
+            cookies
+        )
         Log.d(tag, "redeem ${rr.code}: ${rr.text.take(800)}")
-        val iframe = rr.parsedSafe<Iframe>() ?: return flowFail
-        return if (emitStream(origin, redeemOrigin, iframe, subtitleCallback, callback)) flowOk else flowFail
+        val redeemed = rr.parsedSafe<Iframe>()
+        val masterUrl = redeemed?.url?.takeIf { it.isNotBlank() } ?: return flowFail
+        return if (emitMasterStream(
+                origin,
+                masterUrl,
+                redeemed?.subtitles,
+                subtitleCallback,
+                callback
+            )
+        ) flowOk else flowFail
     }
 
+    private fun resolveRedeemUrl(origin: String, redeemUrl: String?): String? {
+        val value = redeemUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            value == "/watch/session/redeem" || value == "/api/watch/session/redeem" ->
+                "$origin/api/watch/session/redeem"
+            value.startsWith("http://") || value.startsWith("https://") -> value
+            value.startsWith("/") -> origin.trimEnd('/') + value
+            else -> "$origin/$value"
+        }
+    }
+
+    private fun decodeUrlBase64(input: String): String? = runCatching {
+        val padded = input + "=".repeat((4 - input.length % 4) % 4)
+        val bytes = android.util.Base64.decode(
+            padded,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
+        )
+        String(bytes, Charsets.UTF_8)
+    }.getOrNull()
+
+    private suspend fun emitMasterStream(
+        origin: String,
+        masterUrl: String,
+        subtitles: List<Subtitle>?,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        subtitles?.forEach { sub ->
+            val path = sub.path?.takeIf { it.isNotBlank() } ?: return@forEach
+            val full = when {
+                path.startsWith("http://") || path.startsWith("https://") -> path
+                path.startsWith("/") -> origin.trimEnd('/') + path
+                else -> "$origin/$path"
+            }
+            subtitleCallback(newSubtitleFile(sub.label ?: sub.lang ?: "Subtitle", full))
+        }
+        Log.d(tag, "master stream: $masterUrl")
+
+        var found = false
+        val cb: (ExtractorLink) -> Unit = { found = true; callback(it) }
+        val headers = mapOf(
+            "Referer" to "$origin/",
+            "Origin" to origin.trimEnd('/'),
+            "Accept" to "*/*"
+        )
+        runCatching {
+            generateM3u8(name, masterUrl, "$origin/", headers = headers).forEach(cb)
+        }.onFailure { Log.e(tag, "m3u8 master gagal: ${it.message}") }
+
+        if (!found) {
+            val manifest = runCatching {
+                app.get(masterUrl, referer = "$origin/", headers = headers).text
+            }.getOrNull()
+            val linkType = when {
+                manifest?.contains("<MPD", true) == true ||
+                    masterUrl.contains(".mpd", true) -> ExtractorLinkType.DASH
+                manifest?.trimStart()?.startsWith("#EXTM3U") == true ||
+                    masterUrl.contains(".m3u8", true) -> ExtractorLinkType.M3U8
+                else -> ExtractorLinkType.M3U8
+            }
+            callback(
+                newExtractorLink(name, name, masterUrl, linkType) {
+                    this.referer = "$origin/"
+                    this.headers = headers
+                }
+            )
+            found = true
+        }
+        return found
+    }
+
+    private fun buildWebFlowScript(parsed: LoadData): String = """
+        (function () {
+            try {
+                if (window.__idlixFlowStarted) return;
+                window.__idlixFlowStarted = true;
+            } catch (e) { return; }
+            try {
+                Object.defineProperty(document, "visibilityState", { get: function () { return "visible"; } });
+                Object.defineProperty(document, "hidden", { get: function () { return false; } });
+            } catch (e) {}
+
+            var TYPE = ${parsed.type.toJson()};
+            var ID = ${parsed.id.toJson()};
+
+            function sleep(ms) {
+                return new Promise(function (r) { setTimeout(r, ms); });
+            }
+
+            function report(kind, payload) {
+                try {
+                    var text = JSON.stringify(payload || {});
+                    var bytes = new TextEncoder().encode(text);
+                    var bin = "";
+                    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+                    var b64 = btoa(bin).split("+").join("-").split("/").join("_");
+                    while (b64.charAt(b64.length - 1) === "=") b64 = b64.slice(0, -1);
+                    fetch("/__idlix_" + kind + "__/" + b64, { credentials: "omit", cache: "no-store" }).catch(function () {});
+                } catch (e) {}
+            }
+
+            function fail(msg) {
+                report("error", { error: String(msg).slice(0, 600) });
+            }
+
+            async function waitBody() {
+                for (var i = 0; i < 240; i++) {
+                    if (document.body && document.head) return;
+                    await sleep(50);
+                }
+                throw new Error("dom not ready");
+            }
+
+            var tsLoaded = null;
+            function loadTurnstile() {
+                if (window.turnstile) return Promise.resolve(window.turnstile);
+                if (tsLoaded) return tsLoaded;
+                tsLoaded = new Promise(function (resolve, reject) {
+                    var s = document.createElement("script");
+                    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+                    s.async = true;
+                    var finished = false;
+                    function finish(ok) {
+                        if (finished) return;
+                        finished = true;
+                        if (ok && window.turnstile) resolve(window.turnstile);
+                        else reject(new Error("turnstile load failed"));
+                    }
+                    s.onload = function () { finish(true); };
+                    s.onerror = function () { finish(false); };
+                    setTimeout(function () { finish(!!window.turnstile); }, 20000);
+                    (document.head || document.documentElement).appendChild(s);
+                });
+                return tsLoaded;
+            }
+
+            var widgetId = null;
+            var box = null;
+            var token = null;
+            var tokenAt = 0;
+
+            function clearWidget() {
+                try {
+                    if (window.turnstile && widgetId !== null) window.turnstile.remove(widgetId);
+                } catch (e) {}
+                widgetId = null;
+                if (box) {
+                    try { box.remove(); } catch (e) {}
+                }
+                box = null;
+                token = null;
+                tokenAt = 0;
+            }
+
+            async function getToken(siteKey, action, forceNew) {
+                if (!forceNew && token && Date.now() - tokenAt < 240000) return token;
+                clearWidget();
+                var ts = await loadTurnstile();
+                await waitBody();
+                box = document.createElement("div");
+                box.id = "__idlix_turnstile";
+                box.style.cssText = "position:fixed;left:0;top:0;width:300px;min-height:70px;z-index:2147483647;opacity:0.01;";
+                document.body.appendChild(box);
+                var currentBox = box;
+                return new Promise(function (resolve, reject) {
+                    var settled = false;
+                    var timer = setTimeout(function () {
+                        if (settled) return;
+                        settled = true;
+                        reject(new Error("turnstile timeout"));
+                    }, 28000);
+                    try {
+                        widgetId = ts.render(currentBox, {
+                            sitekey: siteKey,
+                            action: action || "play",
+                            appearance: "interaction-only",
+                            theme: "dark",
+                            callback: function (t) {
+                                if (!t) return;
+                                token = t;
+                                tokenAt = Date.now();
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timer);
+                                resolve(t);
+                            },
+                            "expired-callback": function () { token = null; tokenAt = 0; },
+                            "timeout-callback": function () { token = null; tokenAt = 0; },
+                            "error-callback": function () {
+                                if (settled) return true;
+                                settled = true;
+                                clearTimeout(timer);
+                                reject(new Error("turnstile error"));
+                                return true;
+                            }
+                        });
+                    } catch (e) {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        reject(e);
+                    }
+                });
+            }
+
+            async function fetchJson(url, opts) {
+                var o = Object.assign({
+                    credentials: "include",
+                    cache: "no-store",
+                    headers: { "Accept": "application/json, text/plain, */*" }
+                }, opts || {});
+                var h = Object.assign({}, o.headers || {});
+                o.headers = h;
+                var resp = await fetch(url, o);
+                var text = await resp.text();
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (e) {}
+                return { status: resp.status, ok: resp.ok, data: data, text: text };
+            }
+
+            function resolveRedeemUrl(redeemUrl) {
+                if (redeemUrl === "/watch/session/redeem" || redeemUrl === "/api/watch/session/redeem") {
+                    return location.origin + "/api/watch/session/redeem";
+                }
+                return new URL(redeemUrl, location.origin).href;
+            }
+
+            async function run() {
+                await waitBody();
+                var pi = await fetchJson("/api/watch/play-info/" + encodeURIComponent(TYPE) + "/" + encodeURIComponent(ID), {});
+                if (!pi.ok || !pi.data) {
+                    throw new Error("play-info " + pi.status + " " + String(pi.text || "").slice(0, 140));
+                }
+                var info = pi.data;
+                if (info.kind === "gate") {
+                    var gate = info;
+                    var verification = gate.verification || {};
+                    var siteKey = verification.siteKey;
+                    if (!siteKey) throw new Error("missing siteKey");
+                    var action = verification.action || "play";
+                    var offset = (Number(gate.serverNow) || Date.now()) - Date.now();
+                    var unlockAt = Number(gate.unlockAt) || (Date.now() + offset);
+                    var gateToken = gate.gateToken || "";
+                    if (!gateToken) throw new Error("missing gateToken");
+
+                    var forceNew = false;
+                    var tokenFailures = 0;
+                    var claimData = null;
+                    for (var attempt = 0; attempt < 10; attempt++) {
+                        var t = null;
+                        try {
+                            t = await getToken(siteKey, action, forceNew);
+                        } catch (te) {
+                            tokenFailures++;
+                            forceNew = true;
+                            if (tokenFailures >= 3) throw te;
+                            await sleep(600);
+                            continue;
+                        }
+                        forceNew = false;
+
+                        for (var guard = 0; guard < 50; guard++) {
+                            var waitMs = unlockAt - (Date.now() + offset);
+                            if (waitMs <= 5) break;
+                            await sleep(Math.min(waitMs + 40, 4000));
+                        }
+
+                        var body = { gateToken: gateToken };
+                        if (t) body.verificationToken = t;
+                        var cl = await fetchJson("/api/watch/session/claim", {
+                            method: "POST",
+                            headers: {
+                                "Accept": "application/json, text/plain, */*",
+                                "Content-Type": "application/json"
+                            },
+                            body: JSON.stringify(body)
+                        });
+                        if (cl.ok && cl.data) {
+                            if (cl.data.kind === "pentos" || (cl.data.claim && cl.data.redeemUrl)) {
+                                claimData = cl.data;
+                                break;
+                            }
+                            if (cl.data.kind === "gate" || cl.data.gateToken) {
+                                if (cl.data.gateToken) gateToken = cl.data.gateToken;
+                                if (cl.data.unlockAt != null) unlockAt = Number(cl.data.unlockAt);
+                                if (cl.data.serverNow != null) offset = Number(cl.data.serverNow) - Date.now();
+                                if (cl.data.verification && cl.data.verification.siteKey) {
+                                    siteKey = cl.data.verification.siteKey;
+                                }
+                                if (cl.data.remainingMs != null) {
+                                    var rem = Math.max(0, Number(cl.data.remainingMs));
+                                    if (rem > 0) await sleep(Math.min(rem + 150, 12000));
+                                }
+                                continue;
+                            }
+                        }
+                        var code = cl.data && cl.data.code ? String(cl.data.code) : "";
+                        if (cl.status === 403 || code === "VERIFICATION_REQUIRED" || code === "VERIFICATION_UNAVAILABLE" || cl.status === 400 || cl.status === 429) {
+                            forceNew = true;
+                            if (attempt >= 8) throw new Error("claim " + cl.status + " " + String(cl.text || "").slice(0, 140));
+                            await sleep(800);
+                            continue;
+                        }
+                        throw new Error("claim " + cl.status + " " + String(cl.text || "").slice(0, 140));
+                    }
+                    if (!claimData) throw new Error("claim not ready");
+                    info = claimData;
+                } else if (!info.claim || !info.redeemUrl) {
+                    throw new Error("unexpected play-info " + String(info.kind));
+                }
+
+                var redeemUrl = resolveRedeemUrl(info.redeemUrl);
+                var isLocal = redeemUrl.indexOf(location.origin + "/") === 0;
+                var rr = await fetch(redeemUrl, {
+                    method: "POST",
+                    headers: {
+                        "Accept": "application/json, text/plain, */*",
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ claim: info.claim, mode: "browser" }),
+                    credentials: isLocal ? "include" : "omit",
+                    cache: "no-store",
+                    redirect: "error"
+                });
+                var rt = await rr.text();
+                var rd = null;
+                try { rd = rt ? JSON.parse(rt) : null; } catch (e) {}
+                if (!rr.ok || !rd || rd.code !== "ok" || !rd.url) {
+                    throw new Error("redeem " + rr.status + " " + String(rt || "").slice(0, 140));
+                }
+                var subs = [];
+                if (Array.isArray(rd.subtitles)) {
+                    for (var i = 0; i < rd.subtitles.length && i < 32; i++) {
+                        var s = rd.subtitles[i];
+                        if (!s || typeof s.path !== "string" || !s.path) continue;
+                        var path = s.path;
+                        try { path = new URL(s.path, redeemUrl).href; } catch (e) {}
+                        subs.push({ lang: s.lang || "", label: s.label || s.lang || "Subtitle", path: path });
+                    }
+                }
+                report("done", { url: rd.url, expiresAt: rd.expiresAt || null, subtitles: subs });
+            }
+
+            run().catch(function (e) {
+                fail((e && (e.message || e.stack)) || e);
+            });
+        })();
+    """.trimIndent()
+
     /**
-     * Server meminta verifikasi (Turnstile) yang hanya bisa dijalankan browser.
-     * Muat halaman tonton di WebView tersembunyi dan tangkap request m3u8 dari player situs.
+     * Verifikasi Turnstile + claim + redeem dijalankan langsung di WebView nyata
+     * (useOkhttp=false) supaya cookie, POST body, dan tantangan Cloudflare berjalan seperti browser.
      */
     private suspend fun webViewFallback(
         origin: String,
@@ -556,22 +938,45 @@ class IdlixProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val pageUrl = parsed.page?.replace(mainUrl, origin) ?: return false
+        val pageUrl = parsed.page?.takeIf { it.isNotBlank() }?.replace(mainUrl, origin)
+            ?: "$origin/"
         Log.d(tag, "WebView fallback: $pageUrl")
         val resolver = WebViewResolver(
-            Regex("""\.m3u8"""),
-            listOf(Regex("""/api/watch/""")),
-            script = playScript,
-            timeout = 60_000L
+            interceptUrl = Regex("""__idlix_(?:done|error)__"""),
+            script = buildWebFlowScript(parsed),
+            timeout = 75_000L,
+            userAgent = null,
+            useOkhttp = false,
         )
-        val result = resolver.resolveUsingWebView(pageUrl)
-        result.second.forEach { Log.d(tag, "web request: ${it.url}") }
-        val req = result.first
-        val streamUrl = req?.url?.toString()
-        Log.d(tag, "web stream: $streamUrl")
-        if (streamUrl.isNullOrBlank()) return false
-        val ref = req?.header("Referer") ?: "$origin/"
-        return emitStream(origin, ref.originOf(), Iframe(url = streamUrl), subtitleCallback, callback)
+        val result = runCatching { resolver.resolveUsingWebView(pageUrl) }
+            .onFailure { Log.e(tag, "resolve webview gagal: ${it.message}") }
+            .getOrNull()
+        val rawUrl = result?.first?.url?.toString()
+        Log.d(tag, "web result: ${rawUrl?.take(300)}")
+        if (rawUrl.isNullOrBlank()) return false
+
+        val marker = when {
+            rawUrl.contains("__idlix_done__/") -> "done"
+            rawUrl.contains("__idlix_error__/") -> "error"
+            else -> return false
+        }
+        val encoded = rawUrl.substringAfter("__idlix_${marker}__/", "")
+            .substringBefore("?")
+            .substringBefore("#")
+        val payloadJson = decodeUrlBase64(encoded)
+        val payload = payloadJson?.let { tryParseJson<WebResult>(it) }
+        val masterUrl = payload?.url?.takeIf { it.isNotBlank() }
+        if (marker == "error" || masterUrl == null) {
+            Log.e(tag, "web flow gagal: ${payload?.error ?: payloadJson?.take(300) ?: rawUrl.take(300)}")
+            return false
+        }
+        return emitMasterStream(
+            origin,
+            masterUrl,
+            payload?.subtitles,
+            subtitleCallback,
+            callback
+        )
     }
 
     override suspend fun loadLinks(
@@ -638,9 +1043,36 @@ fun getSearchQuality(check: String?): SearchQuality? {
 
 
 data class Res(
+    val kind: String? = null,
     val gateToken: String? = null,
     val serverNow: Any? = null,
     val unlockAt: Any? = null,
+    val verification: Verification? = null,
+    val claim: String? = null,
+    val redeemUrl: String? = null,
+    val renewalToken: String? = null,
+    val claimExpiresAt: Any? = null,
+    val progressToken: String? = null,
+    val playbackSessionId: String? = null,
+    val videoId: String? = null,
+    val durationSec: Any? = null,
+    val maxHeight: Any? = null,
+    val code: String? = null,
+    val url: String? = null,
+    val expiresAt: Any? = null,
+    val subtitles: List<Subtitle>? = null,
+)
+
+data class Verification(
+    val siteKey: String? = null,
+    val action: String? = null,
+)
+
+data class WebResult(
+    val url: String? = null,
+    val expiresAt: Any? = null,
+    val subtitles: List<Subtitle>? = null,
+    val error: String? = null,
 )
 
 data class RedeemRes(
