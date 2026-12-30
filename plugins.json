@@ -640,7 +640,7 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Moviebox.cs3",
         "status": 1,
-        "version": 31,
+        "version": 32,
         "name": "Moviebox",
         "internalName": "Moviebox",
         "authors": [
@@ -654,30 +654,9 @@
             "TvSeries",
             "Movie"
         ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://moviebox.ph&size=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-594e3363bbaf23fc7aff888f01741e1d8043894b3aa7e63a565b453a8b33d55b"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/MovieBoxProviderBackup.cs3",
-        "status": 1,
-        "version": 28,
-        "name": "MovieBoxProviderBackup",
-        "internalName": "MovieBoxProviderBackup",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Multi Language Movies and Series Provider",
-        "fileSize": 68934,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Movie",
-            "TvSeries"
-        ],
         "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://movieboxhd.net&size=256",
         "apiVersion": 1,
-        "fileHash": "sha256-4f8e7755c2acc89517d4413113eee342feb503a116c319d82541d3be4674fbf7"
+        "fileHash": "sha256-1d7cfc2b2ef88dd900543012bf5701e3a26ea4ef8ec5f1c0f8ca4de62d525714"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/NontonDrakor.cs3",
@@ -851,5 +830,26 @@
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://ylnime.com&size=%size%",
         "apiVersion": 1,
         "fileHash": "sha256-216a10e19ed441ad036a446737122288f3685a15d2fb557438c1b1924248836c"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/MovieBoxProviderBackup.cs3",
+        "status": 1,
+        "version": 28,
+        "name": "MovieBoxProviderBackup",
+        "internalName": "MovieBoxProviderBackup",
+        "authors": [
+            "7Escanor"
+        ],
+        "description": "Multi Language Movies and Series Provider",
+        "fileSize": 68934,
+        "repositoryUrl": "https://github.com/7Escanor/Codawave",
+        "language": "id",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://movieboxhd.net&size=256",
+        "apiVersion": 1,
+        "fileHash": "sha256-4f8e7755c2acc89517d4413113eee342feb503a116c319d82541d3be4674fbf7"
     }
 ]
