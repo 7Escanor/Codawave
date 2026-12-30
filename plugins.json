@@ -640,13 +640,13 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Moviebox.cs3",
         "status": 1,
-        "version": 30,
+        "version": 31,
         "name": "Moviebox",
         "internalName": "Moviebox",
         "authors": [
             "7Escanor"
         ],
-        "fileSize": 134389,
+        "fileSize": 149400,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -656,7 +656,7 @@
         ],
         "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://moviebox.ph&size=256",
         "apiVersion": 1,
-        "fileHash": "sha256-d79e4c894502149f4db5de67881c2110538b1830d6a5fc786e3b680b42f9788c"
+        "fileHash": "sha256-594e3363bbaf23fc7aff888f01741e1d8043894b3aa7e63a565b453a8b33d55b"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/MovieBoxProviderBackup.cs3",
