@@ -54,6 +54,7 @@ class MovieBoxProvider : MainAPI() {
             "com.community.mbox.in/50020130 (Linux; U; Android 14; en_IN; Pixel 8; Build/UD1A.230803.041; Cronet/145.0.7582.0)"
         private const val PLAYBACK_VERSION_NAME = "4.0.03.0920.03"
         private const val PLAYBACK_VERSION_CODE = 50020130L
+        private const val TV_BFF_URL = "https://tv.aoneroom.com"
 
         // Keep the catalog device ID stable across app restarts.
         private fun clientInfo(): String =
@@ -1085,6 +1086,66 @@ class MovieBoxProvider : MainAPI() {
             return MovieboxPlayback.metadata(web?.takeIf { it.first == 200 }?.second, subject)
         }
 
+        suspend fun validateCandidates(
+            candidates: List<MovieboxPlayback.Stream>,
+            subject: String,
+            origin: String,
+            referer: String,
+        ): Int {
+            val semaphore = Semaphore(3)
+            val checked = coroutineScope {
+                candidates
+                    .map { stream ->
+                        async {
+                            semaphore.withPermit {
+                                val headers =
+                                    MovieboxPlayback.mediaHeaders(
+                                        stream,
+                                        origin,
+                                        referer,
+                                        MovieboxPlayback.WEB_UA,
+                                    )
+                                val cacheKey = stream.url + "|" + headers.toSortedMap().toString()
+                                val valid =
+                                    validatedUrls[cacheKey]?.let { MovieboxPlayback.Validated(it) }
+                                        ?: if (cacheKey in failedUrls) null
+                                        else
+                                            try {
+                                                MovieboxPlayback.validate(stream, headers)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                null
+                                            }
+                                Triple(stream, headers, valid)
+                            }
+                        }
+                    }
+                    .map { it.await() }
+            }
+            var count = 0
+            for ((stream, headers, valid) in checked) {
+                val cacheKey = stream.url + "|" + headers.toSortedMap().toString()
+                if (valid == null) {
+                    failedUrls += cacheKey
+                    continue
+                }
+                validatedUrls[cacheKey] = valid.format
+                val captionKey = subject to stream.id
+                if (
+                    stream.source == "H5" &&
+                        stream.id.isNotBlank() &&
+                        captionKey !in captionIds
+                )
+                    captionIds[captionKey] = stream.audio
+                val key = MovieboxPlayback.key(stream)
+                if (key in choices) continue
+                choices[key] = PlaybackChoice(stream, headers, referer, valid.format)
+                count++
+            }
+            return count
+        }
+
         suspend fun collectStreams(
             raw: String,
             subject: String,
@@ -1133,56 +1194,58 @@ class MovieBoxProvider : MainAPI() {
                             .thenBy { it.format.equals("DASH", true) }
                             .thenByDescending { it.quality ?: 0 }
                     )
-            val semaphore = Semaphore(3)
-            val checked = coroutineScope {
-                candidates
-                    .map { stream ->
-                        async {
-                            semaphore.withPermit {
-                                val headers =
-                                    MovieboxPlayback.mediaHeaders(
-                                        stream,
-                                        origin,
-                                        referer,
-                                        MovieboxPlayback.WEB_UA,
-                                    )
-                                val cacheKey = stream.url + "|" + headers.toSortedMap().toString()
-                                val valid =
-                                    validatedUrls[cacheKey]?.let { MovieboxPlayback.Validated(it) }
-                                        ?: if (cacheKey in failedUrls) null
-                                        else
-                                            try {
-                                                MovieboxPlayback.validate(stream, headers)
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                                null
-                                            }
-                                Triple(stream, headers, valid)
-                            }
-                        }
-                    }
-                    .map { it.await() }
-            }
-            var count = 0
-            for ((stream, headers, valid) in checked) {
-                val cacheKey = stream.url + "|" + headers.toSortedMap().toString()
-                if (valid == null) {
-                    failedUrls += cacheKey
-                    continue
-                }
-                validatedUrls[cacheKey] = valid.format
-                val captionKey = subject to stream.id
-                if (stream.id.isNotBlank() && captionKey !in captionIds)
-                    captionIds[captionKey] = stream.audio
-                val key = MovieboxPlayback.key(stream)
-                if (key in choices) continue
-                choices[key] = PlaybackChoice(stream, headers, referer, valid.format)
-                count++
-            }
+            val count = validateCandidates(candidates, subject, origin, referer)
             Log.d(
                 TAG,
                 "[PLAYBACK-H5] subject=$subject parsed=${parsed.size} audioFiltered=${parsed.count { it.category == MovieboxPlayback.AudioCategory.UNSUPPORTED }} noticeRejected=${parsed.count { MovieboxPlayback.notice(it.url) }} candidates=${candidates.size} validated=$count se=$se ep=$ep",
+            )
+            return count
+        }
+
+        suspend fun collectTvStreams(
+            subject: String,
+            audio: String,
+            originalLanguage: String,
+        ): Int {
+            val query =
+                listOf(
+                        "ep=$ep",
+                        "isVip=true",
+                        "se=$se",
+                        "subjectId=$subject",
+                        "vipLevel=1",
+                    )
+                    .joinToString("&")
+            val url = "$TV_BFF_URL/wefeed-tv-bff/subject/play-info/v2?$query"
+            var response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
+            val responseCode = response?.first
+            if (responseCode == 401 || responseCode == 441) {
+                modernBearer = fetchModernPlaybackBearer()
+                response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
+            }
+            val raw = response?.takeIf { it.first == 200 }?.second ?: return 0
+            val parsed =
+                try {
+                    MovieboxPlayback.parse(raw, "TV", subject, se, ep, audio, originalLanguage)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            val candidates =
+                parsed
+                    .filter { it.category != MovieboxPlayback.AudioCategory.UNSUPPORTED }
+                    .filterNot { MovieboxPlayback.notice(it.url) }
+                    .sortedWith(
+                        compareByDescending<MovieboxPlayback.Stream> { it.quality ?: 0 }
+                            .thenBy { it.codec.contains("hevc", true) }
+                            .thenBy { it.format.equals("DASH", true) }
+                    )
+                    .distinctBy { it.url }
+            val count = validateCandidates(candidates, subject, TV_BFF_URL, "")
+            Log.d(
+                TAG,
+                "[PLAYBACK-TV] subject=$subject parsed=${parsed.size} noticeRejected=${parsed.count { MovieboxPlayback.notice(it.url) }} candidates=${candidates.size} validated=$count se=$se ep=$ep",
             )
             return count
         }
@@ -1219,6 +1282,11 @@ class MovieBoxProvider : MainAPI() {
         for ((subject, audio, initialDetail) in orderedSubjects) {
             val meta = if (subject == selected.subjectId) initialDetail else metadata(subject)
             val detail = meta ?: initialDetail ?: JSONObject()
+            val subjectOriginalLanguage =
+                if (subject == selected.subjectId) originalLanguage else ""
+            // TV BFF returns the real signed media resources; H5/mobile play-info often only
+            // return the promotional notice clip for guest identities.
+            if (collectTvStreams(subject, audio, subjectOriginalLanguage) > 0) continue
             val path =
                 playbackContext.knownPath(detail, subject).orEmpty().ifBlank {
                     playbackContext.resolve(
@@ -1264,7 +1332,7 @@ class MovieBoxProvider : MainAPI() {
                             host,
                             referer,
                             audio,
-                            if (subject == selected.subjectId) originalLanguage else "",
+                            subjectOriginalLanguage,
                         ) > 0
                 ) {
                     preferredHost = host
@@ -1300,7 +1368,7 @@ class MovieBoxProvider : MainAPI() {
             callback(
                 newExtractorLink(name, finalLabel, stream.url, type) {
                     this.headers = choice.headers
-                    this.referer = choice.referer
+                    if (choice.referer.isNotBlank()) this.referer = choice.referer
                     stream.quality?.let { this.quality = it }
                 }
             )
@@ -1495,7 +1563,7 @@ internal object MovieboxPlayback {
         audio: String = "",
         originalLanguage: String = "",
     ): List<Stream> {
-        if (source != "H5") return emptyList()
+        if (source != "H5" && source != "TV") return emptyList()
         val root = JSONObject(raw)
         if (root.has("code") && root.optInt("code", -1) != 0) return emptyList()
         val data = root.optJSONObject("data") ?: return emptyList()
@@ -1507,7 +1575,11 @@ internal object MovieboxPlayback {
             if (!http(url)) return
             val quality =
                 Regex("\\d{3,4}")
-                    .findAll(text(o, "resolutions").ifBlank { text(o, "resolution") })
+                    .findAll(
+                        text(o, "resolutions")
+                            .ifBlank { text(o, "resolution") }
+                            .ifBlank { text(o, "quality") }
+                    )
                     .mapNotNull { it.value.toIntOrNull() }
                     .filter { it in 144..4320 }
                     .maxOrNull()
@@ -1538,9 +1610,12 @@ internal object MovieboxPlayback {
                 Stream(
                     url,
                     text(o, "format").ifBlank { format },
-                    text(o, "id").ifBlank { text(parent, "resourceId") },
+                    text(o, "id")
+                        .ifBlank { text(o, "streamId") }
+                        .ifBlank { text(o, "resourceId") }
+                        .ifBlank { text(parent, "resourceId") },
                     quality,
-                    text(o, "codecName"),
+                    text(o, "codecName").ifBlank { text(o, "codec") },
                     text(o, "signCookie")
                         .ifBlank { text(parent, "signCookie").ifBlank { text(data, "signCookie") } }
                         .takeIf { it.isNotEmpty() },
@@ -1552,8 +1627,11 @@ internal object MovieboxPlayback {
                     category,
                 )
         }
-        // Only H5 movie/series media groups are accepted.
-        for ((key, format) in listOf("dash" to "DASH", "hls" to "HLS", "streams" to "")) {
+        // Accept only the explicit mobile/H5 or TV BFF media groups.
+        val groups =
+            if (source == "TV") listOf("streams" to "", "resources" to "MP4")
+            else listOf("dash" to "DASH", "hls" to "HLS", "streams" to "")
+        for ((key, format) in groups) {
             objects(data.optJSONArray(key)).forEach { add(it, format) }
         }
         return result
@@ -1826,7 +1904,14 @@ internal object MovieboxPlayback {
     }
 
     fun mediaHeaders(s: Stream, origin: String, referer: String, ua: String): Map<String, String> {
-        val h = mutableMapOf("User-Agent" to ua, "Accept" to "*/*", "Referer" to referer)
+        val h =
+            mutableMapOf(
+                "User-Agent" to
+                    if (s.source == "TV") "ExoPlayerLib/2.19.1" else ua,
+                "Accept" to "*/*",
+            )
+        // The TV CDN rejects requests that carry a Referer header.
+        if (referer.isNotBlank() && s.source != "TV") h["Referer"] = referer
         if (s.source == "H5") h["Origin"] = origin
         s.cookie
             ?.takeIf { !it.contains('\r') && !it.contains('\n') }
