@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.LoadResponse.Companion.addImdbId
+import com.lagradost.cloudstream3.LoadResponse.Companion.addTMDbId
+import com.lagradost.cloudstream3.addDate
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.*
 import java.io.IOException
@@ -38,6 +41,7 @@ class MovieBoxProvider : MainAPI() {
     private val playbackContext = MovieboxPlaybackContext()
     override var mainUrl = "https://api3.aoneroom.com"
     override var name = "MovieBox"
+    override var lang = "id"
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
     override var hasMainPage = true
 
@@ -762,7 +766,7 @@ class MovieBoxProvider : MainAPI() {
                 ?.let { playbackContext.knownPath(it, cleanId) }
 
         val displayTitle = subject.title ?: "MovieBox Content"
-        val poster = subject.cover?.url
+        val movieBoxPoster = subject.cover?.url
         val typeInt = subject.subjectType ?: 1
         val description = subject.description
         val yearInt = subject.releaseDate?.take(4)?.toIntOrNull()
@@ -797,6 +801,35 @@ class MovieBoxProvider : MainAPI() {
 
         val seasonRes = responseSeason.parsedSafe<SeasonInfoResponse>()
         val seasons = seasonRes?.data?.seasons
+        val seasonNumbers = seasons?.map { it.se ?: 1 }?.distinct().orEmpty()
+        val isSeries =
+            typeInt == 2 ||
+                typeInt == 7 ||
+                seasons?.let { list ->
+                    list.size > 1 || (list.firstOrNull()?.maxEp ?: 0) > 1
+                } == true
+
+        // Poster, backdrop, logo, ID eksternal, dan data episode dari TMDB.
+        // Jika TMDB tidak tersedia / judul tidak cocok exact, fallback ke data MovieBox.
+        val tmdb =
+            fetchTmdbArtwork(
+                displayTitle,
+                yearInt,
+                if (isSeries) TvType.TvSeries else TvType.Movie,
+                lang,
+            )
+        val episodeInfo: Map<Pair<Int, Int>, TmdbEpisode> =
+            if (isSeries && tmdb != null) {
+                fetchTmdbEpisodes(
+                    tmdb.tmdbId,
+                    seasonNumbers.ifEmpty { listOf(1) },
+                    lang,
+                )
+            } else emptyMap()
+
+        val poster = tmdb?.posterUrl ?: movieBoxPoster
+        val background = tmdb?.backdropUrl ?: movieBoxPoster
+        val logo = tmdb?.logoUrl
 
         val episodesList = mutableListOf<Episode>()
 
@@ -805,38 +838,50 @@ class MovieBoxProvider : MainAPI() {
             val maxEp = seasonItem.maxEp ?: 1
 
             for (epNum in 1..maxEp) {
+                val tm = episodeInfo[Pair(seNum, epNum)]
                 episodesList.add(
                     newEpisode(EpData(cleanId, seNum, epNum, typeInt, displayTitle, selectedPath)) {
-                        this.name = "Episode $epNum"
-                        this.posterUrl = poster
+                        this.name = tm?.name ?: "Episode $epNum"
+                        this.posterUrl = tm?.stillUrl ?: poster
                         this.season = seNum
                         this.episode = epNum
+                        this.description = tm?.overview
+                        tm?.rating?.let { this.score = Score.from10(it.toString()) }
+                        tm?.airDate?.let { addDate(it) }
                     }
                 )
             }
         }
 
-        val isSeries = typeInt == 2 || episodesList.size > 1
-
         return if (isSeries) {
             if (episodesList.isEmpty()) {
+                val tm = episodeInfo[Pair(1, 1)]
                 episodesList.add(
                     newEpisode(EpData(cleanId, 1, 1, 2, displayTitle, selectedPath)) {
-                        this.name = "Episode 1"
-                        this.posterUrl = poster
+                        this.name = tm?.name ?: "Episode 1"
+                        this.posterUrl = tm?.stillUrl ?: poster
                         this.season = 1
                         this.episode = 1
+                        this.description = tm?.overview
+                        tm?.rating?.let { this.score = Score.from10(it.toString()) }
+                        tm?.airDate?.let { addDate(it) }
                     }
                 )
             }
             newTvSeriesLoadResponse(displayTitle, url, TvType.TvSeries, episodesList) {
                 this.posterUrl = poster
+                this.backgroundPosterUrl = background
+                this.logoUrl = logo
                 this.plot = description
                 this.year = yearInt
                 this.score = Score.from(ratingStr, 10)
                 this.actors = castActors
                 this.tags = genreTags
                 this.recommendations = recs
+                tmdb?.let {
+                    addTMDbId(it.tmdbId.toString())
+                    it.imdbId?.takeIf { id -> id.isNotBlank() }?.let { id -> addImdbId(id) }
+                }
                 if (!trailerUrl.isNullOrBlank()) {
                     this.trailers.add(
                         TrailerData(
@@ -855,12 +900,18 @@ class MovieBoxProvider : MainAPI() {
                 EpData(cleanId, 0, 0, 1, displayTitle, selectedPath),
             ) {
                 this.posterUrl = poster
+                this.backgroundPosterUrl = background
+                this.logoUrl = logo
                 this.plot = description
                 this.year = yearInt
                 this.score = Score.from(ratingStr, 10)
                 this.actors = castActors
                 this.tags = genreTags
                 this.recommendations = recs
+                tmdb?.let {
+                    addTMDbId(it.tmdbId.toString())
+                    it.imdbId?.takeIf { id -> id.isNotBlank() }?.let { id -> addImdbId(id) }
+                }
                 if (!trailerUrl.isNullOrBlank()) {
                     this.trailers.add(
                         TrailerData(
@@ -2533,4 +2584,286 @@ internal class MovieboxPlaybackContext(
         }
         return found
     }
+}
+
+
+// ===================== TMDB artwork & episode metadata =====================
+// API key dibaca dari BuildConfig (diisi dari local.properties / GitHub Secrets saat build).
+private const val TMDB_API_BASE = "https://api.themoviedb.org/3"
+private const val TMDB_IMG = "https://image.tmdb.org/t/p"
+
+private fun tmdbDecodeSecret(encoded: String): String =
+    if (encoded.isBlank()) ""
+    else
+        runCatching {
+                String(
+                    Base64.decode(encoded, Base64.DEFAULT),
+                    Charsets.UTF_8,
+                )
+            }
+            .getOrDefault("")
+
+private val tmdbReadToken: String by lazy { tmdbDecodeSecret(BuildConfig.TMDB_TOKEN_B64) }
+private val tmdbApiKey: String by lazy { tmdbDecodeSecret(BuildConfig.TMDB_API_B64) }
+
+private fun tmdbConfigured(): Boolean = tmdbReadToken.isNotBlank() || tmdbApiKey.isNotBlank()
+
+private suspend fun tmdbGetJson(url: String): JSONObject? {
+    val token = tmdbReadToken
+    val apiKey = tmdbApiKey
+    if (token.isBlank() && apiKey.isBlank()) return null
+
+    val finalUrl =
+        if (token.isBlank() && apiKey.isNotBlank()) {
+            val sep = if (url.contains("?")) "&" else "?"
+            "$url${sep}api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
+        } else url
+    val headers =
+        buildMap {
+            put("accept", "application/json")
+            if (token.isNotBlank()) put("Authorization", "Bearer $token")
+        }
+    return runCatching { JSONObject(app.get(finalUrl, headers = headers).text) }.getOrNull()
+}
+
+private data class TmdbArtwork(
+    val tmdbId: Int,
+    val imdbId: String?,
+    val posterUrl: String?,
+    val backdropUrl: String?,
+    val logoUrl: String?,
+)
+
+private fun JSONObject.strOrNull(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+
+private val tmdbSeasonSuffix = "\\b(season\\s*\\d+|s\\d{1,2})\\b".toRegex(RegexOption.IGNORE_CASE)
+
+/**
+ * Cari poster, backdrop & logo judul di TMDB.
+ * Hanya mengembalikan hasil jika judul PERSIS sama (setelah dinormalisasi) dan,
+ * bila tahun diketahui, tahun rilisnya juga sama. Selain itu return null
+ * sehingga pemanggil memakai data MovieBox sebagai fallback.
+ */
+private suspend fun fetchTmdbArtwork(
+    rawTitle: String,
+    year: Int?,
+    type: TvType,
+    langCode: String?,
+): TmdbArtwork? {
+    if (!tmdbConfigured()) return null
+    return runCatching {
+            withTimeoutOrNull(10_000L) {
+                val isTv = type == TvType.TvSeries
+                val kind = if (isTv) "tv" else "movie"
+
+                var queryTitle = rawTitle.substringBefore("[").trim()
+                if (isTv) {
+                    queryTitle =
+                        queryTitle
+                            .replace(tmdbSeasonSuffix, " ")
+                            .replace("\\s+".toRegex(), " ")
+                            .trim()
+                }
+                val normQuery = normalize(queryTitle)
+                if (normQuery.isBlank()) return@withTimeoutOrNull null
+
+                // 1) Search
+                val searchUrl =
+                    "$TMDB_API_BASE/search/$kind" +
+                        "?query=${URLEncoder.encode(queryTitle, "UTF-8")}" +
+                        "&include_adult=false&language=en-US&page=1"
+                val results =
+                    tmdbGetJson(searchUrl)?.optJSONArray("results")
+                        ?: return@withTimeoutOrNull null
+
+                val titleKeys =
+                    if (isTv) listOf("name", "original_name")
+                    else listOf("title", "original_title")
+                val dateKey = if (isTv) "first_air_date" else "release_date"
+
+                var matchedId: Int? = null
+                for (i in 0 until results.length()) {
+                    val o = results.optJSONObject(i) ?: continue
+                    val id = o.optInt("id", -1)
+                    if (id == -1) continue
+
+                    val titleExact =
+                        titleKeys.any { key ->
+                            o.strOrNull(key)?.let { normalize(it) == normQuery } == true
+                        }
+                    if (!titleExact) continue
+
+                    val candYear = o.strOrNull(dateKey)?.take(4)?.toIntOrNull()
+                    if (year != null && candYear != year) continue
+
+                    matchedId = id
+                    break
+                }
+                val tmdbId = matchedId ?: return@withTimeoutOrNull null
+
+                // 2) Detail + images + external ids dalam satu request
+                val langs =
+                    listOfNotNull(
+                            langCode?.substringBefore("-")?.lowercase()?.takeIf { it.isNotBlank() },
+                            "en",
+                        )
+                        .distinct()
+                val detailUrl =
+                    "$TMDB_API_BASE/$kind/$tmdbId" +
+                        "?language=en-US&append_to_response=images,external_ids" +
+                        "&include_image_language=${langs.joinToString(",")},null"
+                val detail = tmdbGetJson(detailUrl) ?: return@withTimeoutOrNull null
+
+                val poster = detail.strOrNull("poster_path")?.let { "$TMDB_IMG/w500$it" }
+                val backdrop = detail.strOrNull("backdrop_path")?.let { "$TMDB_IMG/w1280$it" }
+                val logo =
+                    pickTmdbLogo(detail.optJSONObject("images")?.optJSONArray("logos"), langs)
+                        ?.let { "$TMDB_IMG/w500$it" }
+                val imdbId = detail.optJSONObject("external_ids")?.strOrNull("imdb_id")
+
+                TmdbArtwork(tmdbId, imdbId, poster, backdrop, logo)
+            }
+        }
+        .getOrNull()
+}
+
+private data class TmdbEpisode(
+    val name: String?,
+    val overview: String?,
+    val rating: Double?,
+    val airDate: String?,
+    val stillUrl: String?,
+)
+
+// Nama generik seperti "Episode 3" dianggap tidak tersedia, supaya jatuh ke bahasa lain / data MovieBox.
+private val tmdbGenericEpisodeName =
+    Regex("^(episode|eps?\\.?)\\s*\\d+$", RegexOption.IGNORE_CASE)
+
+/**
+ * Ambil data tiap episode dari TMDB (judul, sinopsis, rating, tanggal rilis, banner), per season
+ * secara paralel. Bahasa utama mengikuti bahasa plugin (id), jika kosong dipakai bahasa Inggris.
+ * Key = Pair(season, episode). Episode / field yang tidak ada di TMDB tidak diisi,
+ * sehingga pemanggil jatuh ke data MovieBox seperti sebelumnya.
+ */
+private suspend fun fetchTmdbEpisodes(
+    tmdbId: Int,
+    seasons: List<Int>,
+    langCode: String?,
+): Map<Pair<Int, Int>, TmdbEpisode> {
+    if (!tmdbConfigured()) return emptyMap()
+    val seasonList = seasons.filter { it > 0 }.distinct()
+    if (seasonList.isEmpty()) return emptyMap()
+
+    val preferred =
+        langCode?.trim()?.lowercase()?.takeIf { it.isNotBlank() && !it.startsWith("en") }
+
+    suspend fun fetchSeason(se: Int, language: String): Map<Int, JSONObject> =
+        runCatching {
+                val url = "$TMDB_API_BASE/tv/$tmdbId/season/$se?language=$language"
+                val eps = tmdbGetJson(url)?.optJSONArray("episodes")
+                val out = mutableMapOf<Int, JSONObject>()
+                if (eps != null) {
+                    for (i in 0 until eps.length()) {
+                        val o = eps.optJSONObject(i) ?: continue
+                        val n = o.optInt("episode_number", -1)
+                        if (n >= 1) out[n] = o
+                    }
+                }
+                out.toMap()
+            }
+            .getOrDefault(emptyMap())
+
+    return runCatching {
+            withTimeoutOrNull(12_000L) {
+                coroutineScope {
+                    val jobs =
+                        seasonList.map { se ->
+                            val en = async { fetchSeason(se, "en-US") }
+                            val loc = if (preferred != null) async { fetchSeason(se, preferred) } else null
+                            Triple(se, en, loc)
+                        }
+
+                    val result = mutableMapOf<Pair<Int, Int>, TmdbEpisode>()
+                    for ((se, enJob, locJob) in jobs) {
+                        val en = enJob.await()
+                        val loc = locJob?.await() ?: emptyMap()
+
+                        for (n in (en.keys + loc.keys)) {
+                            val e = en[n]
+                            val l = loc[n]
+                            val base = e ?: l ?: continue
+
+                            val name =
+                                listOfNotNull(l?.strOrNull("name"), e?.strOrNull("name"))
+                                    .map { it.trim() }
+                                    .firstOrNull { !tmdbGenericEpisodeName.matches(it) }
+                            val overview =
+                                l?.strOrNull("overview") ?: e?.strOrNull("overview")
+
+                            val votes = base.optInt("vote_count", 0)
+                            val avg = base.optDouble("vote_average", 0.0)
+                            val rating = if (votes > 0 && avg > 0.0) avg else null
+
+                            val airDate = base.strOrNull("air_date")
+                            val still =
+                                base.strOrNull("still_path")?.let { "$TMDB_IMG/w300$it" }
+
+                            if (
+                                name != null ||
+                                    overview != null ||
+                                    rating != null ||
+                                    airDate != null ||
+                                    still != null
+                            ) {
+                                result[Pair(se, n)] =
+                                    TmdbEpisode(name, overview, rating, airDate, still)
+                            }
+                        }
+                    }
+                    result.toMap()
+                }
+            }
+        }
+        .getOrNull() ?: emptyMap()
+}
+
+/** Urutan prioritas logo: bahasa app (id) -> en -> tanpa bahasa. File SVG dilewati. */
+private fun pickTmdbLogo(logos: JSONArray?, langs: List<String>): String? {
+    if (logos == null || logos.length() == 0) return null
+
+    fun pathAt(i: Int): String? =
+        logos
+            .optJSONObject(i)
+            ?.strOrNull("file_path")
+            ?.takeIf { !it.endsWith(".svg", ignoreCase = true) }
+    fun langAt(i: Int): String? = logos.optJSONObject(i)?.strOrNull("iso_639_1")
+
+    val indices = 0 until logos.length()
+    for (l in langs) {
+        indices
+            .firstNotNullOfOrNull { i -> if (langAt(i) == l) pathAt(i) else null }
+            ?.let {
+                return it
+            }
+    }
+    indices
+        .firstNotNullOfOrNull { i -> if (langAt(i) == null) pathAt(i) else null }
+        ?.let {
+            return it
+        }
+    return indices.firstNotNullOfOrNull { pathAt(it) }
+}
+
+private fun normalize(s: String): String {
+    val t =
+        s.replace("\\[.*?]".toRegex(), " ")
+            .replace("\\(.*?\\)".toRegex(), " ")
+            .replace("(?i)\\b(dub|dubbed|hd|4k|hindi|tamil|telugu|dual audio)\\b".toRegex(), " ")
+            .trim()
+            .lowercase()
+            .replace(":", " ")
+            .replace("\\p{Punct}".toRegex(), " ")
+            .replace("\\s+".toRegex(), " ")
+    return t
 }
