@@ -1023,6 +1023,7 @@ class MovieBoxProvider : MainAPI() {
         var legacyBootstrapAttempted = false
         val choices = linkedMapOf<String, PlaybackChoice>()
         val captionIds = linkedMapOf<Pair<String, String>, String>()
+        val tvCaptionIds = linkedMapOf<String, MutableList<Pair<String, String>>>()
         val subtitleUrls = linkedSetOf<String>()
         val validatedUrls = mutableMapOf<String, MovieboxPlayback.Format>()
         val failedUrls = mutableSetOf<String>()
@@ -1131,13 +1132,21 @@ class MovieBoxProvider : MainAPI() {
                     continue
                 }
                 validatedUrls[cacheKey] = valid.format
-                val captionKey = subject to stream.id
-                if (
-                    stream.source == "H5" &&
-                        stream.id.isNotBlank() &&
-                        captionKey !in captionIds
-                )
-                    captionIds[captionKey] = stream.audio
+                if (stream.id.isNotBlank()) {
+                    if (stream.source == "H5") {
+                        val captionKey = subject to stream.id
+                        if (captionKey !in captionIds) captionIds[captionKey] = stream.audio
+                    } else if (stream.source == "TV") {
+                        val list = tvCaptionIds.getOrPut(subject) { mutableListOf() }
+                        if (list.none { it.first == stream.id }) {
+                            val entry = stream.id to stream.audio
+                            // DASH stream IDs return the full caption set reliably; keep one
+                            // as the first candidate and fall back to resource IDs if empty.
+                            if (stream.format.equals("DASH", true)) list.add(0, entry)
+                            else list.add(entry)
+                        }
+                    }
+                }
                 val key = MovieboxPlayback.key(stream)
                 if (key in choices) continue
                 choices[key] = PlaybackChoice(stream, headers, referer, valid.format)
@@ -1207,47 +1216,62 @@ class MovieBoxProvider : MainAPI() {
             audio: String,
             originalLanguage: String,
         ): Int {
-            val query =
-                listOf(
-                        "ep=$ep",
-                        "isVip=true",
-                        "se=$se",
-                        "subjectId=$subject",
-                        "vipLevel=1",
-                    )
-                    .joinToString("&")
-            val url = "$TV_BFF_URL/wefeed-tv-bff/subject/play-info/v2?$query"
-            var response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
-            val responseCode = response?.first
-            if (responseCode == 401 || responseCode == 441) {
-                modernBearer = fetchModernPlaybackBearer()
-                response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
-            }
-            val raw = response?.takeIf { it.first == 200 }?.second ?: return 0
-            val parsed =
-                try {
-                    MovieboxPlayback.parse(raw, "TV", subject, se, ep, audio, originalLanguage)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
+            // vipLevel=2 unlocks the real per-resolution resources and signed DASH manifest
+            // (720p/1080p/HEVC); vipLevel=1 repeats the lower MP4 for missing qualities.
+            for (vipLevel in listOf("2", "1")) {
+                val query =
+                    listOf(
+                            "ep=$ep",
+                            "isVip=true",
+                            "se=$se",
+                            "subjectId=$subject",
+                            "vipLevel=$vipLevel",
+                        )
+                        .joinToString("&")
+                val url = "$TV_BFF_URL/wefeed-tv-bff/subject/play-info/v2?$query"
+                var response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
+                val responseCode = response?.first
+                if (responseCode == 401 || responseCode == 441) {
+                    modernBearer = fetchModernPlaybackBearer()
+                    response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
                 }
-            val candidates =
-                parsed
-                    .filter { it.category != MovieboxPlayback.AudioCategory.UNSUPPORTED }
-                    .filterNot { MovieboxPlayback.notice(it.url) }
+                val raw = response?.takeIf { it.first == 200 }?.second ?: continue
+                val parsed =
+                    try {
+                        MovieboxPlayback.parse(raw, "TV", subject, se, ep, audio, originalLanguage)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                val usable =
+                    parsed
+                        .filter { it.category != MovieboxPlayback.AudioCategory.UNSUPPORTED }
+                        .filterNot { MovieboxPlayback.notice(it.url) }
+                // When the server repeats one lower file under a higher quality label, keep
+                // the truthful lowest label for that URL.
+                val byUrl = linkedMapOf<String, MovieboxPlayback.Stream>()
+                usable
                     .sortedWith(
+                        compareBy<MovieboxPlayback.Stream> { it.quality ?: Int.MAX_VALUE }
+                            .thenBy { it.codec.contains("hevc", true) }
+                            .thenBy { it.format.equals("DASH", true) }
+                    )
+                    .forEach { stream -> if (stream.url !in byUrl) byUrl[stream.url] = stream }
+                val candidates =
+                    byUrl.values.sortedWith(
                         compareByDescending<MovieboxPlayback.Stream> { it.quality ?: 0 }
                             .thenBy { it.codec.contains("hevc", true) }
                             .thenBy { it.format.equals("DASH", true) }
                     )
-                    .distinctBy { it.url }
-            val count = validateCandidates(candidates, subject, TV_BFF_URL, "")
-            Log.d(
-                TAG,
-                "[PLAYBACK-TV] subject=$subject parsed=${parsed.size} noticeRejected=${parsed.count { MovieboxPlayback.notice(it.url) }} candidates=${candidates.size} validated=$count se=$se ep=$ep",
-            )
-            return count
+                val count = validateCandidates(candidates, subject, TV_BFF_URL, "")
+                Log.d(
+                    TAG,
+                    "[PLAYBACK-TV] subject=$subject vip=$vipLevel parsed=${parsed.size} noticeRejected=${parsed.count { MovieboxPlayback.notice(it.url) }} candidates=${candidates.size} validated=$count se=$se ep=$ep",
+                )
+                if (count > 0) return count
+            }
+            return 0
         }
         fun query(subject: String) = "subjectId=$subject&se=$se&ep=$ep"
         // Detail is read solely for H5 paths and explicitly declared audio subjects.
@@ -1375,8 +1399,8 @@ class MovieBoxProvider : MainAPI() {
         }
         // Each validated stream/resource ID owns its captions; the selected serial index is
         // unchanged.
-        for ((identity, audio) in captionIds) {
-            val (subject, stream) = identity
+        suspend fun addCaptions(subject: String, stream: String, audio: String): Int {
+            var added = 0
             val params =
                 listOf(
                     "get-stream-captions" to
@@ -1402,7 +1426,10 @@ class MovieBoxProvider : MainAPI() {
                 if (response == null || response.first != 200) continue
                 try {
                     MovieboxPlayback.captionEntries(response.second).forEach { (language, url) ->
-                        if (subtitleUrls.add(url))
+                        // Different stream IDs can return the same caption path with a fresh
+                        // signature; deduplicate by the stable subtitle path.
+                        if (subtitleUrls.add(url.substringBefore('?'))) {
+                            added++
                             subtitleCallback(
                                 newSubtitleFile(
                                     language +
@@ -1413,10 +1440,22 @@ class MovieBoxProvider : MainAPI() {
                                     url,
                                 )
                             )
+                        }
                     }
                 } catch (_: Exception) {
                     Log.d(TAG, "[SUBTITLE] invalid $endpoint response")
                 }
+            }
+            if (added > 0) Log.d(TAG, "[SUBTITLE] subject=$subject added=$added")
+            return added
+        }
+        for ((identity, audio) in captionIds) {
+            val (subject, stream) = identity
+            addCaptions(subject, stream, audio)
+        }
+        for ((subject, candidates) in tvCaptionIds) {
+            for ((stream, audio) in candidates) {
+                if (addCaptions(subject, stream, audio) > 0) break
             }
         }
         if (choices.isEmpty())
