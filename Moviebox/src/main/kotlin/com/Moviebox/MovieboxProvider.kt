@@ -1025,6 +1025,7 @@ class MovieBoxProvider : MainAPI() {
         val captionIds = linkedMapOf<Pair<String, String>, String>()
         val tvCaptionIds = linkedMapOf<String, MutableList<Pair<String, String>>>()
         val subtitleUrls = linkedSetOf<String>()
+        val tvSubtitleLanguages = linkedSetOf<String>()
         val validatedUrls = mutableMapOf<String, MovieboxPlayback.Format>()
         val failedUrls = mutableSetOf<String>()
 
@@ -1216,8 +1217,8 @@ class MovieBoxProvider : MainAPI() {
             audio: String,
             originalLanguage: String,
         ): Int {
-            // vipLevel=2 unlocks the real per-resolution resources and signed DASH manifest
-            // (720p/1080p/HEVC); vipLevel=1 repeats the lower MP4 for missing qualities.
+            // vipLevel=2 unlocks the real per-resolution resources (up to 2160p/4K) and the
+            // signed HEVC DASH manifest; vipLevel=1 repeats the lower MP4 for missing qualities.
             for (vipLevel in listOf("2", "1")) {
                 val query =
                     listOf(
@@ -1399,15 +1400,22 @@ class MovieBoxProvider : MainAPI() {
         }
         // Each validated stream/resource ID owns its captions; the selected serial index is
         // unchanged.
-        suspend fun addCaptions(subject: String, stream: String, audio: String): Int {
+        suspend fun addCaptions(
+            subject: String,
+            stream: String,
+            audio: String,
+            onlyEndpoint: String? = null,
+            dedupeByLanguage: Boolean = false,
+        ): Int {
             var added = 0
             val params =
                 listOf(
-                    "get-stream-captions" to
-                        "streamId=${URLEncoder.encode(stream,"UTF-8")}&subjectId=$subject",
-                    "get-ext-captions" to
-                        "episode=0&resourceId=${URLEncoder.encode(stream,"UTF-8")}&subjectId=$subject",
-                )
+                        "get-stream-captions" to
+                            "streamId=${URLEncoder.encode(stream,"UTF-8")}&subjectId=$subject",
+                        "get-ext-captions" to
+                            "episode=0&resourceId=${URLEncoder.encode(stream,"UTF-8")}&subjectId=$subject",
+                    )
+                    .filter { onlyEndpoint == null || it.first == onlyEndpoint }
             for ((endpoint, q) in params) {
                 val url = "$api/wefeed-mobile-bff/subject-api/$endpoint?$q"
                 var response = playbackRequest(url, modernPlaybackHeaders(url, modernBearer))
@@ -1426,9 +1434,13 @@ class MovieBoxProvider : MainAPI() {
                 if (response == null || response.first != 200) continue
                 try {
                     MovieboxPlayback.captionEntries(response.second).forEach { (language, url) ->
-                        // Different stream IDs can return the same caption path with a fresh
-                        // signature; deduplicate by the stable subtitle path.
-                        if (subtitleUrls.add(url.substringBefore('?'))) {
+                        // Stream IDs can return different paths/signatures for the same language.
+                        // TV captions prefer one track per language; H5 keeps path deduplication.
+                        val key =
+                            if (dedupeByLanguage) language.trim().lowercase(Locale.ROOT)
+                            else url.substringBefore('?')
+                        val seen = if (dedupeByLanguage) tvSubtitleLanguages else subtitleUrls
+                        if (seen.add(key)) {
                             added++
                             subtitleCallback(
                                 newSubtitleFile(
@@ -1454,8 +1466,32 @@ class MovieBoxProvider : MainAPI() {
             addCaptions(subject, stream, audio)
         }
         for ((subject, candidates) in tvCaptionIds) {
+            var added = 0
+            // Merge captions across every validated TV stream/resource: a high-resolution
+            // stream often exposes only a subset while lower resources carry the full set.
             for ((stream, audio) in candidates) {
-                if (addCaptions(subject, stream, audio) > 0) break
+                added +=
+                    addCaptions(
+                        subject,
+                        stream,
+                        audio,
+                        onlyEndpoint = "get-stream-captions",
+                        dedupeByLanguage = true,
+                    )
+            }
+            if (added == 0) {
+                for ((stream, audio) in candidates) {
+                    if (
+                        addCaptions(
+                            subject,
+                            stream,
+                            audio,
+                            onlyEndpoint = "get-ext-captions",
+                            dedupeByLanguage = true,
+                        ) > 0
+                    )
+                        break
+                }
             }
         }
         if (choices.isEmpty())
