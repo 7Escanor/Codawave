@@ -1,32 +1,41 @@
 package com.kuronime
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.databind.ObjectMapper
+import android.net.Uri
+import android.util.Base64
+import com.lagradost.api.Log
 import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.LoadResponse.Companion.addAniListId
-import com.lagradost.cloudstream3.LoadResponse.Companion.addKitsuId
-import com.lagradost.cloudstream3.LoadResponse.Companion.addMalId
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
-import com.lagradost.cloudstream3.extractors.helper.AesHelper
-import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.M3u8Helper
-import com.lagradost.cloudstream3.utils.getQualityFromName
-import com.lagradost.cloudstream3.utils.loadExtractor
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
-import com.lagradost.nicehttp.RequestBodyTypes
-import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
-import org.jsoup.nodes.Element
+import org.jsoup.Jsoup
+import java.math.BigInteger
 import java.net.URI
-import java.util.ArrayList
+import java.net.URLEncoder
+import java.security.AlgorithmParameters
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECFieldFp
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
+import java.security.spec.ECPublicKeySpec
+import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class KuronimeProvider : MainAPI() {
     override var mainUrl = "https://kuronime.sbs"
-    private var animekuUrl = "https://animeku.org"
     override var name = "Kuronime"
     override val hasQuickSearch = true
     override val hasMainPage = true
@@ -38,218 +47,188 @@ class KuronimeProvider : MainAPI() {
     )
 
     companion object {
-        const val KEY = "3&!Z0M,VIZ;dZW=="
-        fun getType(t: String): TvType {
-            return if (t.contains("OVA", true) || t.contains("Special", true)) TvType.OVA
-            else if (t.contains("Movie", true)) TvType.AnimeMovie
-            else TvType.Anime
+        private const val TAG = "Kuronime"
+        private const val KEY_NAMESPACE = "kuro"
+
+        fun getType(t: String?): TvType {
+            val type = t.orEmpty()
+            return when {
+                type.contains("Movie", true) -> TvType.AnimeMovie
+                type.contains("OVA", true) || type.contains("Special", true) -> TvType.OVA
+                else -> TvType.Anime
+            }
         }
 
-        fun getStatus(t: String): ShowStatus {
-            return when (t) {
-                "Completed" -> ShowStatus.Completed
-                "Ongoing" -> ShowStatus.Ongoing
+        fun getStatus(t: String?): ShowStatus {
+            return when (t.orEmpty().trim().lowercase()) {
+                "ongoing", "upcoming", "hiatus" -> ShowStatus.Ongoing
                 else -> ShowStatus.Completed
             }
         }
     }
 
+    // Data format: "<base path>|<query string>"
     override val mainPage = mainPageOf(
-        "$mainUrl/anime/page/%d/?status=ongoing&order=update" to "Ongoing Anime",
-        "$mainUrl/anime/page/%d/?status=completed&order=update" to "Complete Anime",
-        "$mainUrl/anime/page/%d/?order=latest" to "New Anime Series",
-        "$mainUrl/anime/page/%d/?order=popular" to "Most Popular",
-        "$mainUrl/anime/page/%d/?type=Movie&order=update" to "Movies"
+        "$mainUrl/anime|status=ongoing" to "Ongoing Anime",
+        "$mainUrl/anime|status=completed" to "Complete Anime",
+        "$mainUrl/anime|type=movie" to "Movie",
+        "$mainUrl/popular-anime|" to "Most Popular",
+        "$mainUrl/anime|" to "Latest Anime"
     )
 
     override suspend fun getMainPage(
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
-        val url = request.data.replace("%d", page.toString())
-        val req = app.get(url)
-        mainUrl = getBaseUrl(req.url)
-        val document = req.document
-        val home = document.select(".listupd article").map {
-            it.toSearchResult(mainUrl)
+        val url = buildPageUrl(request.data, page)
+        val res = app.get(url, referer = "$mainUrl/")
+        val props = extractPageProps(res.text)
+            ?: throw ErrorLoadingException("Gagal membaca data halaman Kuronime")
+
+        val list = props.optJSONArray("anime")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.toSearchResponse()
+            }
+        } ?: emptyList()
+
+        val pagination = props.optJSONObject("pagination")
+        val hasNext = if (pagination != null) {
+            val current = pagination.intOrNull("page") ?: page
+            val last = pagination.intOrNull("lastPage") ?: current
+            current < last && list.isNotEmpty()
+        } else {
+            list.isNotEmpty()
         }
-        
-        return newHomePageResponse(
-            HomePageList(
-                name = request.name,
-                list = home
-            ),
-            hasNext = home.isNotEmpty()
-        )
+
+        return newHomePageResponse(request.name, list, hasNext)
     }
 
-    private fun getProperAnimeLink(uri: String, baseUrl: String): String {
-        if (uri.contains("/anime/")) return uri
-        
-        val slug = uri.trimEnd('/').substringAfterLast("/")
-        val title = when {
-            slug.contains("-episode") && !slug.contains("-movie") -> 
-                Regex("nonton-(.+)-episode").find(slug)?.groupValues?.get(1) ?: slug
-            slug.contains("-movie") -> 
-                Regex("nonton-(.+)-movie").find(slug)?.groupValues?.get(1) ?: slug
-            else -> slug
-        }
-
-        return "$baseUrl/anime/$title"
-    }
-
-    private fun Element.getImageAttr(): String? {
-        return when {
-            this.hasAttr("data-src") -> this.attr("abs:data-src")
-            this.hasAttr("data-lazy-src") -> this.attr("abs:data-lazy-src")
-            this.hasAttr("srcset") -> this.attr("abs:srcset").substringBefore(" ")
-            else -> this.attr("abs:src")
-        }
-    }
-
-    private fun Element.toSearchResult(baseUrl: String): AnimeSearchResponse {
-        val href = getProperAnimeLink(fixUrlNull(this.selectFirst("a")?.attr("href")).toString(), baseUrl)
-        val title = this.selectFirst("h2, .bsuxtt, .tt > h4, .entry-title")?.text()?.trim() ?: "Unknown"
-        
-        val img = this.selectFirst("img[itemprop=image]") ?: this.select("img").lastOrNull()
-        val posterUrl = fixUrlNull(img?.getImageAttr())
-        
-        val epNum = this.select(".ep").text().replace(Regex("\\D"), "").trim().toIntOrNull()
-        val tvType = getType(this.selectFirst(".bt > span, .bt > .type")?.text().toString())
-        
-        return newAnimeSearchResponse(title, href, tvType) {
-            this.posterUrl = posterUrl
-            addSub(epNum)
-        }
+    private fun buildPageUrl(data: String, page: Int): String {
+        val separator = data.indexOf('|')
+        val path = if (separator >= 0) data.substring(0, separator) else data
+        val query = if (separator >= 0) data.substring(separator + 1) else ""
+        val base = if (page <= 1) path else "$path/page/$page"
+        return if (query.isNotBlank()) "$base?$query" else base
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
 
     override suspend fun search(query: String): List<SearchResponse>? {
-        val currentBaseUrl = app.get(mainUrl).url
-        return app.post(
-            "$currentBaseUrl/wp-admin/admin-ajax.php", data = mapOf(
-                "action" to "ajaxy_sf",
-                "sf_value" to query,
-                "search" to "false"
-            ), headers = mapOf("X-Requested-With" to "XMLHttpRequest")
-        ).parsedSafe<Search>()?.anime?.firstOrNull()?.all?.mapNotNull {
-            newAnimeSearchResponse(
-                it.postTitle ?: "",
-                it.postLink ?: return@mapNotNull null,
-                TvType.Anime
-            ) {
-                this.posterUrl = it.postImage
-                addSub(it.postLatest?.toIntOrNull())
-            }
+        if (query.isBlank()) return emptyList()
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val res = app.get(
+            "$mainUrl/api/rs/search?q=$encoded",
+            headers = mapOf(
+                "Accept" to "application/json",
+                "X-Requested-With" to "XMLHttpRequest"
+            ),
+            referer = "$mainUrl/"
+        )
+        val json = runCatching { JSONObject(res.text) }.getOrNull() ?: return emptyList()
+        val arr = json.optJSONArray("anime") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.toSearchResponse()
+        }
+    }
+
+    private fun JSONObject.toSearchResponse(): AnimeSearchResponse? {
+        val title = stringOrNull("title") ?: return null
+        val href = stringOrNull("href") ?: return null
+        val type = getType(stringOrNull("type"))
+        val poster = stringOrNull("poster")
+        val released = optJSONObject("episodes")?.intOrNull("released")
+
+        return newAnimeSearchResponse(title, fixUrl(href), type, fix = false) {
+            this.posterUrl = poster
+            if (released != null && released > 0) addSub(released)
         }
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val document = app.get(url).document
-        val currentBaseUrl = getBaseUrl(url)
+        val res = app.get(url)
+        val props = extractPageProps(res.text)
+            ?: throw ErrorLoadingException("Gagal membaca data anime Kuronime")
+        val anime = props.optJSONObject("anime")
+            ?: throw ErrorLoadingException("Data anime tidak ditemukan")
 
-        val title = document.selectFirst(".entry-title")?.text().toString().trim()
-        val poster = document.selectFirst("div.l[itemprop=image] > img, .l > img")?.getImageAttr()
-        val tags = document.select(".infodetail > ul > li:nth-child(2) > a").map { it.text() }
-        val typeString = document.selectFirst(".infodetail > ul > li:nth-child(7)")?.ownText()?.removePrefix(":")?.trim() ?: "tv"
-        val type = getType(typeString.lowercase())
+        val title = anime.stringOrNull("title")
+            ?: anime.stringOrNull("english")
+            ?: throw ErrorLoadingException("Judul anime tidak ditemukan")
+        val type = getType(anime.stringOrNull("type"))
+        val animeHref = anime.stringOrNull("href")?.let { fixUrl(it) } ?: url
 
-        val trailer = document.selectFirst("div.tply iframe")?.attr("data-src")
-        val year = Regex("\\d, (\\d*)").find(
-            document.select(".infodetail > ul > li:nth-child(5)").text()
-        )?.groupValues?.get(1)?.toIntOrNull()
-        
-        val statusElement = document.selectFirst(".infodetail > ul > li:nth-child(3)")
-        val statusText = statusElement?.ownText()?.replace(Regex("\\W"), "") ?: ""
-        val status = getStatus(statusText)
-        
-        val description = document.select("span.const > p").text()
-        
-        val tracker = APIHolder.getTracker(listOf(title), TrackerType.getTypes(type), year, true)
-        val malId = tracker?.malId
+        val episodes = mutableListOf<Episode>()
+        val epsArray = props.optJSONArray("episodes")
+        if (epsArray != null) {
+            for (i in 0 until epsArray.length()) {
+                val ep = epsArray.optJSONObject(i) ?: continue
+                val epHref = ep.stringOrNull("href")?.let { fixUrl(it) } ?: continue
+                val epTitle = ep.stringOrNull("title")
+                val epNumber = ep.intOrNull("number")?.takeIf { it > 0 }
+                    ?: Regex("(\\d+)").find(epTitle ?: epHref)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: if (type == TvType.AnimeMovie) 1 else null
 
-        var animeMetaData: MetaAnimeData? = null
-        var tmdbid: Int? = null
-        var kitsuid: String? = null
-
-        if (malId != null) {
-            try {
-                val syncMetaData = app.get("https://api.ani.zip/mappings?mal_id=$malId").text
-                animeMetaData = parseAnimeData(syncMetaData)
-                tmdbid = animeMetaData?.mappings?.themoviedbId
-                kitsuid = animeMetaData?.mappings?.kitsuId
-            } catch (e: Exception) {}
+                episodes.add(newEpisode(epHref) {
+                    this.name = epTitle
+                    this.episode = epNumber
+                })
+            }
         }
 
-        val logoUrl = fetchTmdbLogoUrl(
-            tmdbAPI = "https://api.themoviedb.org/3",
-            apiKey = "98ae14df2b8d8f8f8136499daf79f0e0",
-            type = type,
-            tmdbId = tmdbid,
-            appLangCode = "en"
-        )
-
-        val backgroundposter = animeMetaData?.images?.find { it.coverType == "Fanart" }?.url ?: tracker?.cover
-
-        val episodes = document.select("div.bixbox.bxcl > ul > li").amap { element ->
-            val link = element.selectFirst("a")?.attr("href") ?: return@amap null
-            val name = element.selectFirst("a")?.text() ?: return@amap null
-            var episodeNum = Regex("(\\d+[.,]?\\d*)").find(name)?.groupValues?.getOrNull(0)?.toIntOrNull()
-            
-            if (type == TvType.AnimeMovie && episodeNum == null) {
-                episodeNum = 1
+        val tags = mutableListOf<String>()
+        val genres = anime.optJSONArray("genres")
+        if (genres != null) {
+            for (i in 0 until genres.length()) {
+                val genre = genres.optJSONObject(i) ?: continue
+                genre.stringOrNull("label")?.let { tags.add(it) }
             }
-
-            val episodeKey = episodeNum?.toString()
-            val metaEp = if (episodeKey != null) animeMetaData?.episodes?.get(episodeKey) else null
-
-            val epOverview = metaEp?.overview
-            val finalOverview = if (!epOverview.isNullOrBlank()) {
-                epOverview
-            } else {
-                "Synopsis not yet available."
-            }
-
-            newEpisode(link) { 
-                this.name = if (type == TvType.AnimeMovie) {
-                    animeMetaData?.titles?.get("en") ?: animeMetaData?.titles?.get("ja") ?: title
-                } else {
-                    metaEp?.title?.get("en") ?: metaEp?.title?.get("ja") ?: name
-                }
-                this.episode = episodeNum
-                this.score = Score.from10(metaEp?.rating)
-                this.posterUrl = metaEp?.image ?: animeMetaData?.images?.firstOrNull()?.url ?: ""
-                this.description = finalOverview
-                this.addDate(metaEp?.airDateUtc)
-                this.runTime = metaEp?.runtime
-            }
-        }.filterNotNull().reversed()
-
-        val apiDescription = animeMetaData?.description?.replace(Regex("<.*?>"), "")
-        val rawPlot = apiDescription ?: animeMetaData?.episodes?.get("1")?.overview
-        
-        val finalPlot = if (!rawPlot.isNullOrBlank()) {
-            rawPlot
-        } else {
-            description
         }
 
-        return newAnimeLoadResponse(title, url, TvType.Anime) {
-            this.engName = animeMetaData?.titles?.get("en") ?: title
-            this.japName = animeMetaData?.titles?.get("ja") ?: animeMetaData?.titles?.get("x-jat")
-            this.posterUrl = tracker?.image ?: poster
-            this.backgroundPosterUrl = backgroundposter
-            try { this.logoUrl = logoUrl } catch(_:Throwable){}
+        val recommendations = mutableListOf<SearchResponse>()
+        val recArray = props.optJSONArray("recommended")
+        if (recArray != null) {
+            for (i in 0 until recArray.length()) {
+                val rec = recArray.optJSONObject(i) ?: continue
+                val recTitle = rec.stringOrNull("title") ?: continue
+                val recHref = rec.stringOrNull("href") ?: continue
+                recommendations.add(
+                    newAnimeSearchResponse(recTitle, fixUrl(recHref), getType(rec.stringOrNull("type")), fix = false) {
+                        this.posterUrl = rec.stringOrNull("poster")
+                    }
+                )
+            }
+        }
+
+        val poster = anime.stringOrNull("poster")
+        val banner = anime.stringOrNull("banner")
+        val description = anime.stringOrNull("description") ?: anime.stringOrNull("descriptionHtml")
+        val year = anime.intOrNull("year")?.takeIf { it > 0 }
+        val status = getStatus(anime.stringOrNull("status"))
+        val score = anime.doubleOrNull("score")?.takeIf { it > 0 }
+        val duration = anime.stringOrNull("duration")
+            ?.let { Regex("(\\d+)").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+        val trailer = anime.stringOrNull("trailer")
+        val rating = anime.stringOrNull("rating")
+
+        return newAnimeLoadResponse(title, animeHref, type) {
+            this.posterUrl = poster
+            this.backgroundPosterUrl = banner
             this.year = year
-            addEpisodes(DubStatus.Subbed, episodes)
+            this.plot = description
             this.showStatus = status
-            this.plot = finalPlot
-            addTrailer(trailer)
-            this.tags = tags
-            addMalId(malId)
-            addAniListId(tracker?.aniId?.toIntOrNull())
-            try { addKitsuId(kitsuid) } catch(_:Throwable){}
+            if (tags.isNotEmpty()) this.tags = tags
+            if (recommendations.isNotEmpty()) this.recommendations = recommendations
+            if (duration != null && duration > 0) this.duration = duration
+            if (rating != null) this.contentRating = rating
+            if (score != null) this.score = Score.from10(score)
+            addEpisodes(DubStatus.Subbed, episodes)
+            if (!trailer.isNullOrBlank()) {
+                when {
+                    trailer.startsWith("http") -> addTrailer(trailer)
+                    trailer.contains("/") -> addTrailer("https://www.youtube.com/watch?v=$trailer")
+                    else -> addTrailer("https://www.youtube.com/watch?v=$trailer")
+                }
+            }
         }
     }
 
@@ -259,241 +238,308 @@ class KuronimeProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val req = app.get(data)
-        val document = req.document
-        val currentBaseUrl = getBaseUrl(req.url)
-        
-        val scriptData = document.select("script").map { it.data() }
-            .firstOrNull { it.contains("_0xa100d42aa") }
-            ?: throw ErrorLoadingException("No id found in script tags")
-            
-        val id = scriptData.substringAfter("_0xa100d42aa = \"").substringBefore("\";")
+        val uri = runCatching { URI(data) }.getOrNull()
+        val slug = uri?.path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("URL episode Kuronime tidak valid")
+        val baseUrl = uri?.let { "${it.scheme}://${it.host}" }?.takeIf { it.startsWith("http") } ?: mainUrl
 
-        val servers = app.post(
-            "$animekuUrl/api/v9/sources", requestBody = """{"id":"$id"}""".toRequestBody(
-                RequestBodyTypes.JSON.toMediaTypeOrNull()
-            ), referer = "$currentBaseUrl/"
-        ).parsedSafe<Servers>()
+        var session = fetchCsrfSession(baseUrl, data)
+        if (session == null) {
+            Log.e(TAG, "csrf token gagal diambil untuk $data")
+            return false
+        }
 
-        runAllAsync(
-            {
-                val decrypt = AesHelper.cryptoAESHandler(
-                    base64Decode(servers?.src ?: return@runAllAsync),
-                    KEY.toByteArray(),
-                    false,
-                    "AES/CBC/NoPadding"
-                )
-                val source =
-                    tryParseJson<Sources>(decrypt?.toJsonFormat())?.src?.replace("\\", "")
-                M3u8Helper.generateM3u8(
-                    this.name,
-                    source ?: return@runAllAsync,
-                    "$animekuUrl/",
-                    headers = mapOf("Origin" to animekuUrl)
-                ).forEach(callback)
-            },
-            {
-                val decrypt = AesHelper.cryptoAESHandler(
-                    base64Decode(servers?.mirror ?: return@runAllAsync),
-                    KEY.toByteArray(),
-                    false,
-                    "AES/CBC/NoPadding"
-                )
-                tryParseJson<Mirrors>(decrypt)?.embed?.map { embed ->
-                    embed.value.forEach { entry ->
-                        loadFixedExtractor(
-                            entry.value,
-                            embed.key.removePrefix("v"),
-                            "$currentBaseUrl/",
-                            subtitleCallback,
-                            callback
-                        )
-                    }
-                }
-            }
+        var result = securePost(
+            baseUrl = baseUrl,
+            episodeUrl = data,
+            slug = slug,
+            endpoint = "stream",
+            context = "stream",
+            cookies = session.first,
+            xsrf = session.second
         )
 
+        if (result == null) {
+            // Coba sekali lagi dengan token CSRF baru (mis. sesi kedaluwarsa / 419).
+            session = fetchCsrfSession(baseUrl, data)
+            if (session != null) {
+                result = securePost(
+                    baseUrl = baseUrl,
+                    episodeUrl = data,
+                    slug = slug,
+                    endpoint = "stream",
+                    context = "stream",
+                    cookies = session.first,
+                    xsrf = session.second
+                )
+            }
+        }
+
+        val streamUrl = result?.stringOrNull("url")
+        if (streamUrl.isNullOrBlank() || !streamUrl.startsWith("http")) {
+            Log.e(TAG, "stream URL tidak ditemukan: ${result?.toString()?.take(300)}")
+            return false
+        }
+
+        val headers = mapOf(
+            "Referer" to "$baseUrl/",
+            "Origin" to baseUrl,
+            "Accept" to "*/*"
+        )
+        callback(
+            newExtractorLink(
+                this.name,
+                "Kuronime",
+                streamUrl,
+                ExtractorLinkType.M3U8
+            ) {
+                this.referer = "$baseUrl/"
+                this.headers = headers
+                this.quality = Qualities.Unknown.value
+            }
+        )
         return true
     }
 
-    private fun String.toJsonFormat(): String {
-        return if (this.startsWith("\"")) this.substringAfter("\"").substringBeforeLast("\"")
-            .replace("\\\"", "\"") else this
+    private suspend fun fetchCsrfSession(
+        baseUrl: String,
+        episodeUrl: String
+    ): Pair<Map<String, String>, String>? {
+        val res = runCatching {
+            app.get(
+                "$baseUrl/api/v1/csrf-token",
+                headers = mapOf(
+                    "Accept" to "application/json",
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Referer" to episodeUrl,
+                    "Origin" to baseUrl
+                )
+            )
+        }.getOrNull() ?: return null
+
+        val cookies = res.cookies
+        val xsrfRaw = cookies.entries.firstOrNull {
+            it.key.equals("__Host-kucinghitam-xsrf", ignoreCase = true)
+        }?.value ?: cookies.entries.firstOrNull {
+            it.key.contains("xsrf", ignoreCase = true)
+        }?.value ?: return null
+
+        val xsrf = runCatching { Uri.decode(xsrfRaw) }.getOrDefault(xsrfRaw)
+        if (xsrf.isBlank()) return null
+        return cookies to xsrf
     }
 
-    private suspend fun loadFixedExtractor(
-        url: String? = null,
-        quality: String? = null,
-        referer: String? = null,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ) {
-        loadExtractor(url ?: return, referer, subtitleCallback) { link ->
-            runBlocking {
-                callback.invoke(
-                    newExtractorLink(
-                        link.name,
-                        link.name,
-                        link.url,
-                        link.type,
-                    ) {
-                        this.referer = link.referer
-                        this.headers = link.headers
-                        this.extractorData = link.extractorData
-                        this.quality = getQualityFromName(quality)
-                    }
-                )
+    private suspend fun securePost(
+        baseUrl: String,
+        episodeUrl: String,
+        slug: String,
+        endpoint: String,
+        context: String,
+        cookies: Map<String, String>,
+        xsrf: String,
+        extra: JSONObject? = null
+    ): JSONObject? {
+        val keyPair = generateEcKeyPair()
+        val clientPublicRaw = rawEcPublicKey(keyPair.public as ECPublicKey)
+        val body = JSONObject()
+        if (extra != null) {
+            val keys = extra.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                body.put(key, extra.get(key))
             }
         }
+        body.put("k", base64UrlEncode(clientPublicRaw))
+
+        val res = runCatching {
+            app.post(
+                "$baseUrl/api/v1/episodes/$slug/$endpoint",
+                headers = mapOf(
+                    "Accept" to "application/json",
+                    "Content-Type" to "application/json",
+                    "Origin" to baseUrl,
+                    "Referer" to episodeUrl,
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "X-XSRF-TOKEN" to xsrf
+                ),
+                cookies = cookies,
+                requestBody = body.toString().toRequestBody("application/json".toMediaType())
+            )
+        }.getOrNull() ?: return null
+
+        val text = res.text.trim()
+        Log.d(TAG, "$endpoint HTTP ${res.code}, ${text.length} bytes")
+        if (text.isEmpty()) return null
+        val json = runCatching { JSONObject(text) }.getOrNull()
+        if (json == null) {
+            Log.e(TAG, "$endpoint bukan JSON: ${text.take(200)}")
+            return null
+        }
+
+        if (json.optInt("v", 0) == 1 && json.has("k") && json.has("n") && json.has("c")) {
+            return runCatching {
+                val plain = decryptResponse(json, keyPair.private as ECPrivateKey, clientPublicRaw, context)
+                JSONObject(plain)
+            }.onFailure {
+                Log.e(TAG, "gagal dekripsi response $endpoint: ${it.message}")
+            }.getOrNull()
+        }
+
+        if (res.code in 200..299) return json
+        Log.e(TAG, "$endpoint error ${res.code}: ${text.take(200)}")
+        return null
     }
 
-    private fun getBaseUrl(url: String): String {
-        return URI(url).let {
-            "${it.scheme}://${it.host}"
+    private fun extractPageProps(html: String): JSONObject? {
+        val doc = Jsoup.parse(html)
+        val raw = doc.select("script").firstOrNull { it.attr("data-page") == "app" }?.data()
+            ?: Regex(
+                """<script[^>]*data-page=["']app["'][^>]*>(.*?)</script>""",
+                RegexOption.DOT_MATCHES_ALL
+            ).find(html)?.groupValues?.getOrNull(1)
+            ?: return null
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return root.optJSONObject("props")
+    }
+
+    private fun generateEcKeyPair(): KeyPair {
+        val generator = KeyPairGenerator.getInstance("EC")
+        generator.initialize(ECGenParameterSpec("secp256r1"))
+        return generator.generateKeyPair()
+    }
+
+    private fun ecParameterSpec(): ECParameterSpec {
+        val parameters = AlgorithmParameters.getInstance("EC")
+        parameters.init(ECGenParameterSpec("secp256r1"))
+        return parameters.getParameterSpec(ECParameterSpec::class.java)
+    }
+
+    private fun rawEcPublicKey(publicKey: ECPublicKey): ByteArray {
+        val x = publicKey.w.affineX.toFixed32()
+        val y = publicKey.w.affineY.toFixed32()
+        return byteArrayOf(0x04) + x + y
+    }
+
+    private fun parseEcPublicKey(raw: ByteArray): ECPublicKey {
+        val spec = ecParameterSpec()
+        val x: BigInteger
+        val y: BigInteger
+        when {
+            raw.size == 65 && raw[0].toInt() == 0x04 -> {
+                x = BigInteger(1, raw.copyOfRange(1, 33))
+                y = BigInteger(1, raw.copyOfRange(33, 65))
+            }
+            raw.size == 64 -> {
+                x = BigInteger(1, raw.copyOfRange(0, 32))
+                y = BigInteger(1, raw.copyOfRange(32, 64))
+            }
+            raw.size == 33 && (raw[0].toInt() == 0x02 || raw[0].toInt() == 0x03) -> {
+                x = BigInteger(1, raw.copyOfRange(1, 33))
+                val curve = spec.curve
+                val p = (curve.field as ECFieldFp).p
+                val rhs = (x.modPow(BigInteger.valueOf(3), p) + curve.a.multiply(x) + curve.b).mod(p)
+                var yCandidate = rhs.modPow(p.add(BigInteger.ONE).shiftRight(2), p)
+                val wantOdd = raw[0].toInt() == 0x03
+                if (yCandidate.testBit(0) != wantOdd) {
+                    yCandidate = p.subtract(yCandidate).mod(p)
+                }
+                y = yCandidate
+            }
+            else -> throw IllegalArgumentException("Panjang public key EC tidak didukung: ${raw.size}")
+        }
+
+        val point = ECPoint(x, y)
+        return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, spec))
+    }
+
+    private fun decryptResponse(
+        envelope: JSONObject,
+        privateKey: ECPrivateKey,
+        clientPublicRaw: ByteArray,
+        context: String
+    ): String {
+        val serverPublicRaw = base64UrlDecode(envelope.getString("k"))
+        val serverPublicKey = parseEcPublicKey(serverPublicRaw)
+
+        val keyAgreement = KeyAgreement.getInstance("ECDH")
+        keyAgreement.init(privateKey)
+        keyAgreement.doPhase(serverPublicKey, true)
+        val sharedSecret = keyAgreement.generateSecret()
+
+        val info = "$KEY_NAMESPACE-response-v1:$context".toByteArray(Charsets.UTF_8)
+        val key = hkdfSha256(sharedSecret, clientPublicRaw, info, 32)
+
+        val iv = base64UrlDecode(envelope.getString("n"))
+        val ciphertext = base64UrlDecode(envelope.getString("c"))
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(128, iv)
+        )
+        cipher.updateAAD("v1:$context".toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    }
+
+    private fun hkdfSha256(
+        ikm: ByteArray,
+        salt: ByteArray,
+        info: ByteArray,
+        length: Int
+    ): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        val actualSalt = if (salt.isEmpty()) ByteArray(32) else salt
+        mac.init(SecretKeySpec(actualSalt, "HmacSHA256"))
+        val prk = mac.doFinal(ikm)
+        mac.init(SecretKeySpec(prk, "HmacSHA256"))
+
+        val output = ByteArray(length)
+        var previous = ByteArray(0)
+        var offset = 0
+        var counter = 1
+        while (offset < length) {
+            mac.reset()
+            mac.update(previous)
+            mac.update(info)
+            mac.update(counter.toByte())
+            previous = mac.doFinal()
+            val copySize = minOf(previous.size, length - offset)
+            System.arraycopy(previous, 0, output, offset, copySize)
+            offset += copySize
+            counter++
+        }
+        return output
+    }
+
+    private fun base64UrlEncode(bytes: ByteArray): String =
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+
+    private fun base64UrlDecode(value: String): ByteArray {
+        val padded = value + "=".repeat((4 - value.length % 4) % 4)
+        return Base64.decode(padded, Base64.URL_SAFE or Base64.NO_WRAP)
+    }
+
+    private fun BigInteger.toFixed32(): ByteArray {
+        val bytes = toByteArray()
+        return when {
+            bytes.size == 32 -> bytes
+            bytes.size > 32 -> bytes.copyOfRange(bytes.size - 32, bytes.size)
+            else -> ByteArray(32 - bytes.size) + bytes
         }
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class MetaImage(
-        @JsonProperty("coverType") val coverType: String?,
-        @JsonProperty("url") val url: String?
-    )
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class MetaEpisode(
-        @JsonProperty("episode") val episode: String?,
-        @JsonProperty("airDateUtc") val airDateUtc: String?,
-        @JsonProperty("runtime") val runtime: Int?,
-        @JsonProperty("image") val image: String?,
-        @JsonProperty("title") val title: Map<String, String>?,
-        @JsonProperty("overview") val overview: String?,
-        @JsonProperty("rating") val rating: String?,
-        @JsonProperty("finaleType") val finaleType: String?
-    )
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class MetaAnimeData(
-        @JsonProperty("titles") val titles: Map<String, String>?,
-        @JsonProperty("description") val description: String?,
-        @JsonProperty("images") val images: List<MetaImage>?,
-        @JsonProperty("episodes") val episodes: Map<String, MetaEpisode>?,
-        @JsonProperty("mappings") val mappings: MetaMappings? = null
-    )
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class MetaMappings(
-        @JsonProperty("themoviedb_id") val themoviedbId: Int? = null,
-        @JsonProperty("kitsu_id") val kitsuId: String? = null
-    )
-
-    private fun parseAnimeData(jsonString: String): MetaAnimeData? {
-        return try {
-            val objectMapper = ObjectMapper()
-            objectMapper.readValue(jsonString, MetaAnimeData::class.java)
-        } catch (_: Exception) {
-            null
-        }
+    private fun JSONObject.stringOrNull(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        return optString(key).takeIf { it.isNotBlank() && it != "null" }
     }
 
-    data class Mirrors(
-        @JsonProperty("embed") val embed: Map<String, Map<String, String>> = emptyMap(),
-    )
-
-    data class Sources(
-        @JsonProperty("src") var src: String? = null,
-    )
-
-    data class Servers(
-        @JsonProperty("src") var src: String? = null,
-        @JsonProperty("mirror") var mirror: String? = null,
-    )
-
-    data class All(
-        @JsonProperty("post_image") var postImage: String? = null,
-        @JsonProperty("post_image_html") var postImageHtml: String? = null,
-        @JsonProperty("ID") var ID: Int? = null,
-        @JsonProperty("post_title") var postTitle: String? = null,
-        @JsonProperty("post_genres") var postGenres: String? = null,
-        @JsonProperty("post_type") var postType: String? = null,
-        @JsonProperty("post_latest") var postLatest: String? = null,
-        @JsonProperty("post_sub") var postSub: String? = null,
-        @JsonProperty("post_link") var postLink: String? = null
-    )
-
-    data class Anime(
-        @JsonProperty("all") var all: ArrayList<All> = arrayListOf(),
-    )
-
-    data class Search(
-        @JsonProperty("anime") var anime: ArrayList<Anime> = arrayListOf()
-    )
-}
-
-suspend fun fetchTmdbLogoUrl(
-    tmdbAPI: String,
-    apiKey: String,
-    type: TvType,
-    tmdbId: Int?,
-    appLangCode: String?
-): String? {
-    if (tmdbId == null) return null
-
-    val url = if (type == TvType.AnimeMovie)
-        "$tmdbAPI/movie/$tmdbId/images?api_key=$apiKey"
-    else
-        "$tmdbAPI/tv/$tmdbId/images?api_key=$apiKey"
-
-    val json = runCatching { JSONObject(app.get(url).text) }.getOrNull() ?: return null
-    val logos = json.optJSONArray("logos") ?: return null
-    if (logos.length() == 0) return null
-
-    val lang = appLangCode?.trim()?.lowercase()
-
-    fun path(o: JSONObject) = o.optString("file_path")
-    fun isSvg(o: JSONObject) = path(o).endsWith(".svg", true)
-    fun urlOf(o: JSONObject) = "https://image.tmdb.org/t/p/w500${path(o)}"
-
-    var svgFallback: JSONObject? = null
-
-    for (i in 0 until logos.length()) {
-        val logo = logos.optJSONObject(i) ?: continue
-        val p = path(logo)
-        if (p.isBlank()) continue
-
-        val l = logo.optString("iso_639_1").trim().lowercase()
-        if (l == lang) {
-            if (!isSvg(logo)) return urlOf(logo)
-            if (svgFallback == null) svgFallback = logo
-        }
-    }
-    svgFallback?.let { return urlOf(it) }
-
-    var best: JSONObject? = null
-    var bestSvg: JSONObject? = null
-
-    fun voted(o: JSONObject) = o.optDouble("vote_average", 0.0) > 0 && o.optInt("vote_count", 0) > 0
-    fun better(a: JSONObject?, b: JSONObject): Boolean {
-        if (a == null) return true
-        val aAvg = a.optDouble("vote_average", 0.0)
-        val aCnt = a.optInt("vote_count", 0)
-        val bAvg = b.optDouble("vote_average", 0.0)
-        val bCnt = b.optInt("vote_count", 0)
-        return bAvg > aAvg || (bAvg == aAvg && bCnt > aCnt)
+    private fun JSONObject.intOrNull(key: String): Int? {
+        if (!has(key) || isNull(key)) return null
+        return optInt(key)
     }
 
-    for (i in 0 until logos.length()) {
-        val logo = logos.optJSONObject(i) ?: continue
-        if (!voted(logo)) continue
-
-        if (isSvg(logo)) {
-            if (better(bestSvg, logo)) bestSvg = logo
-        } else {
-            if (better(best, logo)) best = logo
-        }
+    private fun JSONObject.doubleOrNull(key: String): Double? {
+        if (!has(key) || isNull(key)) return null
+        return optDouble(key)
     }
-
-    best?.let { return urlOf(it) }
-    bestSvg?.let { return urlOf(it) }
-
-    return null
 }
