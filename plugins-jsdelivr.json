@@ -418,14 +418,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Idlix.cs3",
         "status": 1,
-        "version": 60,
+        "version": 61,
         "name": "Idlix",
         "internalName": "Idlix",
         "authors": [
             "7Escanor"
         ],
         "description": "Idlix provider with active-domain API routing, Turnstile WebView claim/redeem flow, HLS/DASH extraction with local token proxy, and optional account login for up to 1080p.",
-        "fileSize": 101737,
+        "fileSize": 101749,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -436,7 +436,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=z2.idlixku.com&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-d3c514c12a14580558a5ed640f65e80a3a90f6caccb880f0fdd02d607eb3bbf3"
+        "fileHash": "sha256-bd16d1a73cda4c8d6ae67a24f18a462a20c9d821fd2193b100b864595cee3496"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/JuraganFilm.cs3",
