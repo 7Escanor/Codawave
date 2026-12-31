@@ -1,9 +1,9 @@
-version = 56
+version = 57
 
 cloudstream {
     language = "id"
     authors = listOf("7Escanor")
-    description = "Idlix provider with active-domain API routing, Turnstile WebView claim/redeem flow, and HLS/DASH stream extraction."
+    description = "Idlix provider with active-domain API routing, Turnstile WebView claim/redeem flow, and HLS/DASH stream extraction with local token-rewriting proxy."
 
     /**
      * Status int as the following:

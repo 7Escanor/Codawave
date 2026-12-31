@@ -617,24 +617,53 @@ class IdlixProvider : MainAPI() {
         }
         Log.d(tag, "master stream: $masterUrl")
 
-        var found = false
-        val cb: (ExtractorLink) -> Unit = { found = true; callback(it) }
         val headers = mapOf(
             "Referer" to "$origin/",
             "Origin" to origin.trimEnd('/'),
             "Accept" to "*/*"
         )
+        var manifest: String? = null
+        runCatching {
+            manifest = app.get(masterUrl, referer = "$origin/", headers = headers).text
+        }.onFailure { Log.e(tag, "manifest master gagal: ${it.message}") }
+
+        val isDash = masterUrl.contains(".mpd", true) ||
+            manifest?.contains("<MPD", true) == true
+
+        if (!isDash && IdlixLocalProxy.start(origin)) {
+            val proxied = IdlixLocalProxy.proxyUrl(masterUrl)
+            if (!proxied.isNullOrBlank()) {
+                Log.d(tag, "proxy stream: $proxied")
+                callback(
+                    newExtractorLink(name, name, proxied, ExtractorLinkType.M3U8) {
+                        this.referer = "$origin/"
+                        this.headers = headers
+                    }
+                )
+                return true
+            }
+        } else if (!isDash) {
+            Log.e(tag, "proxy lokal gagal start")
+        }
+
+        if (isDash) {
+            callback(
+                newExtractorLink(name, name, masterUrl, ExtractorLinkType.DASH) {
+                    this.referer = "$origin/"
+                    this.headers = headers
+                }
+            )
+            return true
+        }
+
+        var found = false
+        val cb: (ExtractorLink) -> Unit = { found = true; callback(it) }
         runCatching {
             generateM3u8(name, masterUrl, "$origin/", headers = headers).forEach(cb)
         }.onFailure { Log.e(tag, "m3u8 master gagal: ${it.message}") }
 
         if (!found) {
-            val manifest = runCatching {
-                app.get(masterUrl, referer = "$origin/", headers = headers).text
-            }.getOrNull()
             val linkType = when {
-                manifest?.contains("<MPD", true) == true ||
-                    masterUrl.contains(".mpd", true) -> ExtractorLinkType.DASH
                 manifest?.trimStart()?.startsWith("#EXTM3U") == true ||
                     masterUrl.contains(".m3u8", true) -> ExtractorLinkType.M3U8
                 else -> ExtractorLinkType.M3U8
