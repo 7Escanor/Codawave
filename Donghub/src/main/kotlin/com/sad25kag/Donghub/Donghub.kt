@@ -73,12 +73,13 @@ class Donghub : MainAPI() {
 
         if (title.isBlank()) return null
 
-        val poster = findPoster(this, href)
+        val poster = findPoster(this, href).proxiedImage()
         val lowerText = (title + " " + text()).lowercase()
         val type = if (lowerText.contains("movie")) TvType.AnimeMovie else TvType.Anime
 
         return newAnimeSearchResponse(title, href, type) {
             posterUrl = poster
+            posterHeaders = imageHeaders
         }
     }
 
@@ -143,6 +144,7 @@ class Donghub : MainAPI() {
         if (poster.isNullOrBlank()) {
             poster = findPoster(document.body(), url)
         }
+        poster = poster.proxiedImage()
 
         val recommendations = document.select("div.listupd article.bs, .listupd article, article.bs, .listo article")
             .mapNotNull { it.toRecommendResult() }
@@ -158,6 +160,8 @@ class Donghub : MainAPI() {
         return if (!isMovie && episodes.size > 1) {
             newTvSeriesLoadResponse(title, url, TvType.Anime, episodes.reversed()) {
                 posterUrl = poster
+                backgroundPosterUrl = poster
+                posterHeaders = imageHeaders
                 plot = description
                 this.tags = tags
                 this.recommendations = recommendations
@@ -166,6 +170,8 @@ class Donghub : MainAPI() {
             val movieLink = episodes.firstOrNull()?.data ?: url
             newMovieLoadResponse(title, url, TvType.AnimeMovie, movieLink) {
                 posterUrl = poster
+                backgroundPosterUrl = poster
+                posterHeaders = imageHeaders
                 plot = description
                 this.tags = tags
                 this.recommendations = recommendations
@@ -194,7 +200,7 @@ class Donghub : MainAPI() {
                 ?.getOrNull(1)
                 ?.toIntOrNull()
 
-        val epPoster = findPoster(this, href) ?: seriesPoster
+        val epPoster = findPoster(this, href).proxiedImage() ?: seriesPoster
 
         return newEpisode(href) {
             name = epTitle
@@ -221,10 +227,11 @@ class Donghub : MainAPI() {
             ?.ifBlank { anchor.text().trim() }
             ?: return null
 
-        val poster = findPoster(this, href)
+        val poster = findPoster(this, href).proxiedImage()
 
         return newAnimeSearchResponse(title, href, TvType.Anime) {
             posterUrl = poster
+            posterHeaders = imageHeaders
         }
     }
 
@@ -681,6 +688,19 @@ class Donghub : MainAPI() {
             "Referer" to refererUrl,
             "Origin" to mainUrl
         )
+    }
+
+    private val imageHeaders = mapOf(
+        "User-Agent" to USER_AGENT,
+        "Referer" to "https://donghive.vip/",
+        "Origin" to "https://donghive.vip",
+        "Accept" to "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+    )
+
+    private fun String?.proxiedImage(): String? {
+        val raw = this?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("http://127.0.0.1:", true)) return raw
+        return DonghubImageProxy.proxyUrl(raw) ?: raw
     }
 
     private val defaultHeaders = mapOf(
