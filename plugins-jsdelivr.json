@@ -198,14 +198,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Donghub.cs3",
         "status": 1,
-        "version": 18,
+        "version": 19,
         "name": "Donghub",
         "internalName": "Donghub",
         "authors": [
             "7Escanor"
         ],
         "description": "Donghub untuk donghua dan anime subtitle Indonesia.",
-        "fileSize": 36474,
+        "fileSize": 44562,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -215,7 +215,7 @@
         ],
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://donghub.vip&size=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-a0245eb5cecab1b770f3910f9a70665eb42c247a35f06579981c407bd7c7f201"
+        "fileHash": "sha256-f2a94f6e840620b6de243cf934ecdd698dd1180db781f7a66046a1e1935b14ca"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/DracinSI.cs3",
