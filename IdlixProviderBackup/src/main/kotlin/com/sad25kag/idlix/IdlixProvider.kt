@@ -650,6 +650,21 @@ class IdlixProvider : MainAPI() {
         return found
     }
 
+    private fun String.toJsStringLiteral(): String = buildString {
+        append('"')
+        for (c in this@toJsStringLiteral) {
+            when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (c.code < 0x20) append(String.format("\\u%04x", c.code)) else append(c)
+            }
+        }
+        append('"')
+    }
+
     private fun buildWebFlowScript(parsed: LoadData): String = """
         (function () {
             try {
@@ -661,8 +676,9 @@ class IdlixProvider : MainAPI() {
                 Object.defineProperty(document, "hidden", { get: function () { return false; } });
             } catch (e) {}
 
-            var TYPE = ${parsed.type.toJson()};
-            var ID = ${parsed.id.toJson()};
+            var TYPE = ${parsed.type.toJsStringLiteral()};
+            var ID = ${parsed.id.toJsStringLiteral()};
+            console.log("[IdlixFlow] start " + TYPE + " " + ID);
 
             function sleep(ms) {
                 return new Promise(function (r) { setTimeout(r, ms); });
@@ -681,6 +697,7 @@ class IdlixProvider : MainAPI() {
             }
 
             function fail(msg) {
+                console.log("[IdlixFlow] error " + String(msg).slice(0, 300));
                 report("error", { error: String(msg).slice(0, 600) });
             }
 
@@ -813,6 +830,7 @@ class IdlixProvider : MainAPI() {
                     throw new Error("play-info " + pi.status + " " + String(pi.text || "").slice(0, 140));
                 }
                 var info = pi.data;
+                console.log("[IdlixFlow] play-info " + pi.status + " " + info.kind);
                 if (info.kind === "gate") {
                     var gate = info;
                     var verification = gate.verification || {};
@@ -885,6 +903,7 @@ class IdlixProvider : MainAPI() {
                         throw new Error("claim " + cl.status + " " + String(cl.text || "").slice(0, 140));
                     }
                     if (!claimData) throw new Error("claim not ready");
+                    console.log("[IdlixFlow] claim ok");
                     info = claimData;
                 } else if (!info.claim || !info.redeemUrl) {
                     throw new Error("unexpected play-info " + String(info.kind));
@@ -909,6 +928,7 @@ class IdlixProvider : MainAPI() {
                 if (!rr.ok || !rd || rd.code !== "ok" || !rd.url) {
                     throw new Error("redeem " + rr.status + " " + String(rt || "").slice(0, 140));
                 }
+                console.log("[IdlixFlow] redeem ok");
                 var subs = [];
                 if (Array.isArray(rd.subtitles)) {
                     for (var i = 0; i < rd.subtitles.length && i < 32; i++) {
