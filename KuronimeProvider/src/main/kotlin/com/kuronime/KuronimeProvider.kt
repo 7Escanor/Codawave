@@ -449,7 +449,7 @@ class KuronimeProvider : MainAPI() {
         }
 
         val point = ECPoint(x, y)
-        return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, spec))
+        return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, spec)) as ECPublicKey
     }
 
     private fun decryptResponse(
