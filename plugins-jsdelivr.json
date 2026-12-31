@@ -418,14 +418,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/IdlixProviderBackup.cs3",
         "status": 1,
-        "version": 55,
+        "version": 56,
         "name": "IdlixProviderBackup",
         "internalName": "IdlixProviderBackup",
         "authors": [
             "7Escanor"
         ],
         "description": "Idlix provider with active-domain API routing, Turnstile WebView claim/redeem flow, and HLS/DASH stream extraction.",
-        "fileSize": 86335,
+        "fileSize": 86874,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -436,7 +436,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=z2.idlixku.com&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-548afd41af62c5ae949596a87345a4d44b37680a3e946397255eb9e7a3f86a44"
+        "fileHash": "sha256-7aa210de4699d8f9d13678f7e1b3a1c3fdadee4058f4a27ba44426003208b04a"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/JuraganFilm.cs3",
