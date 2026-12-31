@@ -1126,8 +1126,14 @@ class IdlixProvider : MainAPI() {
         val origins = listOf(primaryOrigin, mainUrl.trimEnd('/')).distinct()
         val hadLogin = hasSavedLogin(primaryOrigin)
         Log.d(tag, "login session tersimpan=$hadLogin")
+        // Akun login butuh access token yang di-refresh oleh frontend di WebView.
+        // Langsung pakai WebView agar tidak melakukan request 401 yang tidak perlu.
+        if (hadLogin) {
+            return runCatching { webViewFallback(primaryOrigin, parsed, subtitleCallback, callback) }
+                .onFailure { Log.e(tag, "webview gagal: ${it.message}") }
+                .getOrDefault(false)
+        }
         var needVerification = false
-        var allFailed = true
         for (origin in origins) {
             val res = runCatching { tryFlow(origin, parsed, subtitleCallback, callback) }
                 .onFailure { Log.e(tag, "flow $origin gagal: ${it.message}") }
@@ -1135,11 +1141,10 @@ class IdlixProvider : MainAPI() {
             if (res == flowOk) return true
             if (res == flowVerify) {
                 needVerification = true
-                allFailed = false
                 break
             }
         }
-        if (needVerification || (hadLogin && allFailed)) {
+        if (needVerification) {
             return runCatching { webViewFallback(primaryOrigin, parsed, subtitleCallback, callback) }
                 .onFailure { Log.e(tag, "webview gagal: ${it.message}") }
                 .getOrDefault(false)
