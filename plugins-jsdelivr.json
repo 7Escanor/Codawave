@@ -830,28 +830,5 @@
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://ylnime.com&size=%size%",
         "apiVersion": 1,
         "fileHash": "sha256-216a10e19ed441ad036a446737122288f3685a15d2fb557438c1b1924248836c"
-    },
-    {
-        "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/IdlixProviderBackup.cs3",
-        "status": 1,
-        "version": 59,
-        "name": "IdlixProviderBackup",
-        "internalName": "IdlixProviderBackup",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Idlix provider with active-domain API routing, Turnstile WebView claim/redeem flow, HLS/DASH extraction with local token proxy, and optional account login for up to 1080p.",
-        "fileSize": 101760,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Movie",
-            "TvSeries",
-            "Anime",
-            "AsianDrama"
-        ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=z2.idlixku.com&sz=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-ca6216141ad26f95bb9358f4d3f56dd433bd5f982a0403d96e5821f3b4ca34ce"
     }
 ]
