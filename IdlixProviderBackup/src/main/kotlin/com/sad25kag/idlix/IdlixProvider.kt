@@ -1,5 +1,6 @@
 package com.sad25kag.idlix
 
+import android.webkit.CookieManager
 import com.lagradost.api.Log
 import com.lagradost.cloudstream3.Actor
 import com.lagradost.cloudstream3.Episode
@@ -46,6 +47,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.text.Normalizer
 
 class IdlixProvider : MainAPI() {
+    companion object {
+        const val PRIMARY_ORIGIN = "https://z4.idlixku.com"
+    }
+
     override var mainUrl = base64Decode("aHR0cHM6Ly96Mi5pZGxpeGt1LmNvbQ==")
     override var name = "Idlix [Backup]"
     override val hasMainPage = true
@@ -351,7 +356,7 @@ class IdlixProvider : MainAPI() {
     }
 
     private val tag = "IdlixBackup"
-    private val primaryOrigin = "https://z4.idlixku.com"
+    private val primaryOrigin = PRIMARY_ORIGIN
 
     private fun String.originOf(): String =
         runCatching { java.net.URI(this).let { "${it.scheme}://${it.host}" } }
@@ -376,6 +381,32 @@ class IdlixProvider : MainAPI() {
         cookies = cookies,
         requestBody = body.toJson().toRequestBody("application/json".toMediaType())
     )
+
+    private fun parseCookieHeader(header: String): Map<String, String> {
+        if (header.isBlank()) return emptyMap()
+        val result = linkedMapOf<String, String>()
+        header.split(';').forEach { part ->
+            val item = part.trim()
+            val sep = item.indexOf('=')
+            if (sep > 0) {
+                val key = item.substring(0, sep).trim()
+                val value = item.substring(sep + 1).trim()
+                if (key.isNotEmpty()) result[key] = value
+            }
+        }
+        return result
+    }
+
+    private fun savedLoginCookies(origin: String): Map<String, String> =
+        runCatching {
+            val cookie = CookieManager.getInstance().getCookie(origin).orEmpty()
+            parseCookieHeader(cookie)
+        }.getOrDefault(emptyMap())
+
+    private fun hasSavedLogin(origin: String): Boolean {
+        val cookies = savedLoginCookies(origin)
+        return !cookies["has_session"].isNullOrBlank() || !cookies["has_access"].isNullOrBlank()
+    }
 
     private fun logLong(label: String, text: String, maxParts: Int = 3) {
         text.chunked(3000).take(maxParts).forEachIndexed { i, part -> Log.d(tag, "$label[$i]: $part") }
@@ -478,14 +509,24 @@ class IdlixProvider : MainAPI() {
 
         // 1) play-info
         val t0 = System.currentTimeMillis()
+        val loginCookies = savedLoginCookies(origin)
         val playResp = app.get(
             "$origin/api/watch/play-info/${parsed.type}/${parsed.id}",
-            headers = headers, referer = "$origin/"
+            headers = headers,
+            referer = "$origin/",
+            cookies = loginCookies
         )
-        Log.d(tag, "[$origin] play-info ${playResp.code}")
+        Log.d(
+            tag,
+            "[$origin] play-info ${playResp.code} login=${loginCookies["has_session"].isNullOrBlank().not()}"
+        )
         logLong("play-info", playResp.text, 1)
-        var cookies = playResp.cookies
+        var cookies = loginCookies + playResp.cookies
         val playInfo = playResp.parsedSafe<Res>()
+        Log.d(
+            tag,
+            "play-info kind=${playInfo?.kind} tier=${playInfo?.viewerTier} maxHeight=${playInfo?.maxHeight}"
+        )
 
         // Guest playback selalu meminta verifikasi Turnstile; langsung pakai WebView.
         if (playInfo?.verification != null ||
@@ -626,6 +667,15 @@ class IdlixProvider : MainAPI() {
         runCatching {
             manifest = app.get(masterUrl, referer = "$origin/", headers = headers).text
         }.onFailure { Log.e(tag, "manifest master gagal: ${it.message}") }
+
+        val resolutions = Regex("""RESOLUTION=\d+x\d+""")
+            .findAll(manifest.orEmpty())
+            .map { it.value }
+            .distinct()
+            .toList()
+        if (resolutions.isNotEmpty()) {
+            Log.d(tag, "master resolutions: ${resolutions.joinToString(", ")}")
+        }
 
         val isDash = masterUrl.contains(".mpd", true) ||
             manifest?.contains("<MPD", true) == true
@@ -852,19 +902,52 @@ class IdlixProvider : MainAPI() {
                 return new URL(redeemUrl, location.origin).href;
             }
 
+            async function ensureSession() {
+                try {
+                    var hasSession = document.cookie.split(/;\s*/).some(function (c) {
+                        return c.indexOf("has_session=") === 0 || c.indexOf("has_access=") === 0;
+                    });
+                    if (!hasSession) return;
+                    for (var i = 0; i < 6; i++) {
+                        var me = await fetchJson("/api/auth/me", {});
+                        if (me.ok) {
+                            console.log("[IdlixFlow] session ok");
+                            return;
+                        }
+                        if (me.status !== 401) return;
+                        var rf = await fetchJson("/api/auth/refresh?bootstrap=0", {
+                            method: "POST",
+                            headers: {
+                                "X-Client-Version": "1.10.0"
+                            }
+                        });
+                        if (rf.ok) {
+                            console.log("[IdlixFlow] session refreshed");
+                            return;
+                        }
+                        if (rf.status === 409) {
+                            await sleep(250 + i * 150);
+                            continue;
+                        }
+                        console.log("[IdlixFlow] session refresh failed " + rf.status);
+                        return;
+                    }
+                } catch (e) {}
+            }
+
             async function run() {
                 await waitBody();
+                await ensureSession();
                 var pi = await fetchJson("/api/watch/play-info/" + encodeURIComponent(TYPE) + "/" + encodeURIComponent(ID), {});
                 if (!pi.ok || !pi.data) {
                     throw new Error("play-info " + pi.status + " " + String(pi.text || "").slice(0, 140));
                 }
                 var info = pi.data;
-                console.log("[IdlixFlow] play-info " + pi.status + " " + info.kind);
+                console.log("[IdlixFlow] play-info " + pi.status + " " + info.kind + " tier=" + (info.viewerTier || "") + " max=" + (info.maxHeight || ""));
                 if (info.kind === "gate") {
                     var gate = info;
                     var verification = gate.verification || {};
-                    var siteKey = verification.siteKey;
-                    if (!siteKey) throw new Error("missing siteKey");
+                    var siteKey = verification.siteKey || "";
                     var action = verification.action || "play";
                     var offset = (Number(gate.serverNow) || Date.now()) - Date.now();
                     var unlockAt = Number(gate.unlockAt) || (Date.now() + offset);
@@ -876,14 +959,16 @@ class IdlixProvider : MainAPI() {
                     var claimData = null;
                     for (var attempt = 0; attempt < 10; attempt++) {
                         var t = null;
-                        try {
-                            t = await getToken(siteKey, action, forceNew);
-                        } catch (te) {
-                            tokenFailures++;
-                            forceNew = true;
-                            if (tokenFailures >= 3) throw te;
-                            await sleep(600);
-                            continue;
+                        if (siteKey) {
+                            try {
+                                t = await getToken(siteKey, action, forceNew);
+                            } catch (te) {
+                                tokenFailures++;
+                                forceNew = true;
+                                if (tokenFailures >= 3) throw te;
+                                await sleep(600);
+                                continue;
+                            }
                         }
                         forceNew = false;
 
@@ -914,6 +999,7 @@ class IdlixProvider : MainAPI() {
                                 if (cl.data.serverNow != null) offset = Number(cl.data.serverNow) - Date.now();
                                 if (cl.data.verification && cl.data.verification.siteKey) {
                                     siteKey = cl.data.verification.siteKey;
+                                    action = cl.data.verification.action || action;
                                 }
                                 if (cl.data.remainingMs != null) {
                                     var rem = Math.max(0, Number(cl.data.remainingMs));
@@ -1038,15 +1124,22 @@ class IdlixProvider : MainAPI() {
             Log.e(tag, "LoadData tidak valid: $data"); return false
         }
         val origins = listOf(primaryOrigin, mainUrl.trimEnd('/')).distinct()
+        val hadLogin = hasSavedLogin(primaryOrigin)
+        Log.d(tag, "login session tersimpan=$hadLogin")
         var needVerification = false
+        var allFailed = true
         for (origin in origins) {
             val res = runCatching { tryFlow(origin, parsed, subtitleCallback, callback) }
                 .onFailure { Log.e(tag, "flow $origin gagal: ${it.message}") }
                 .getOrDefault(flowFail)
             if (res == flowOk) return true
-            if (res == flowVerify) { needVerification = true; break }
+            if (res == flowVerify) {
+                needVerification = true
+                allFailed = false
+                break
+            }
         }
-        if (needVerification) {
+        if (needVerification || (hadLogin && allFailed)) {
             return runCatching { webViewFallback(primaryOrigin, parsed, subtitleCallback, callback) }
                 .onFailure { Log.e(tag, "webview gagal: ${it.message}") }
                 .getOrDefault(false)
@@ -1105,6 +1198,7 @@ data class Res(
     val playbackSessionId: String? = null,
     val videoId: String? = null,
     val durationSec: Any? = null,
+    val viewerTier: String? = null,
     val maxHeight: Any? = null,
     val code: String? = null,
     val url: String? = null,
