@@ -1,9 +1,9 @@
-version = 35
+version = 36
 
 cloudstream {
     language = "id"
     authors = listOf("sad25kag")
-    description = "Samehadaku provider with split structure, official-domain fallback, website-matched categories, resilient detail parser, and playback resolver."
+    description = "Samehadaku provider updated for the new samehada theme: fixed home/categories, detail episodes, search, and Sametv HLS playback resolution."
 
     status = 1
 

@@ -1,16 +1,13 @@
 package com.samehadaku
 
 object SamehadakuSeeds {
-    const val MAIN_URL = "https://v2.samehadaku.how/"
-    const val MAIN_ROOT = "https://v2.samehadaku.how"
+    const val MAIN_URL = "https://samehadaku.casa/"
+    const val MAIN_ROOT = "https://samehadaku.casa"
     const val LANDING_URL = "https://samehadaku.care"
-    const val LEGACY_BATCH_URL = "https://v1.samehadaku.how"
-    const val BATCH_URL = "$LEGACY_BATCH_URL/batch/"
     const val CATEGORY_DATA_SEPARATOR = "||"
 
     val mirrors = listOf(
-        MAIN_URL,
-        LEGACY_BATCH_URL
+        MAIN_URL
     )
 
     val websiteGenres = listOf(
@@ -36,59 +33,71 @@ object SamehadakuSeeds {
         "Sports" to "sports"
     )
 
+    private fun listingUrl(query: String): String =
+        "$MAIN_ROOT/daftar-anime-2/%page%?$query&order=latest"
+
+    private fun genreCategory(name: String, slug: String): SamehadakuCategory =
+        SamehadakuCategory(name, listingUrl("genre%5B%5D=$slug"))
+
     val mainPage = listOf(
-        SamehadakuCategory("Anime", "$MAIN_ROOT/anime-terbaru/%page%", true, SamehadakuCategoryMode.HomeLatest),
-        SamehadakuCategory("Fantasy", "$MAIN_ROOT/genre/fantasy/%page%"),
-        SamehadakuCategory("Action/Adventure", "$MAIN_ROOT/genre/action/%page%$CATEGORY_DATA_SEPARATOR$MAIN_ROOT/genre/adventure/%page%"),
-        SamehadakuCategory("Comedy", "$MAIN_ROOT/genre/comedy/%page%"),
-        SamehadakuCategory("Romance", "$MAIN_ROOT/genre/romance/%page%"),
-        SamehadakuCategory("Supernatural", "$MAIN_ROOT/genre/supernatural/%page%"),
-        SamehadakuCategory("Isekai", "$MAIN_ROOT/genre/isekai/%page%"),
-        SamehadakuCategory("Sci-Fi", "$MAIN_ROOT/genre/sci-fi/%page%"),
-        SamehadakuCategory("Seinen", "$MAIN_ROOT/genre/seinen/%page%"),
-        SamehadakuCategory("Reincarnation", "$MAIN_ROOT/genre/reincarnation/%page%"),
-        SamehadakuCategory("Super Power", "$MAIN_ROOT/genre/super-power/%page%"),
-        SamehadakuCategory("Historical", "$MAIN_ROOT/genre/historical/%page%"),
-        SamehadakuCategory("Mystery", "$MAIN_ROOT/genre/mystery/%page%"),
-        SamehadakuCategory("Harem", "$MAIN_ROOT/genre/harem/%page%"),
-        SamehadakuCategory("Slice of Life", "$MAIN_ROOT/genre/slice-of-life/%page%"),
-        SamehadakuCategory("Ecchi", "$MAIN_ROOT/genre/ecchi/%page%")
+        SamehadakuCategory("Anime Terbaru", "$MAIN_ROOT/anime-terbaru/%page%", true, SamehadakuCategoryMode.HomeLatest),
+        SamehadakuCategory("Top 10", "$MAIN_ROOT/top10", false, SamehadakuCategoryMode.HomeTop),
+        SamehadakuCategory("Movie", listingUrl("type=Movie"), true, SamehadakuCategoryMode.Listing),
+        SamehadakuCategory("Jadwal Rilis", "$MAIN_ROOT/jadwal-rilis/", false, SamehadakuCategoryMode.Schedule),
+        genreCategory("Fantasy", "fantasy"),
+        SamehadakuCategory(
+            "Action/Adventure",
+            listingUrl("genre%5B%5D=action") + CATEGORY_DATA_SEPARATOR + listingUrl("genre%5B%5D=adventure")
+        ),
+        genreCategory("Comedy", "comedy"),
+        genreCategory("Romance", "romance"),
+        genreCategory("Supernatural", "supernatural"),
+        genreCategory("Isekai", "isekai"),
+        genreCategory("Sci-Fi", "sci-fi"),
+        genreCategory("Seinen", "seinen"),
+        genreCategory("Reincarnation", "reincarnation"),
+        genreCategory("Super Power", "super-power"),
+        genreCategory("Historical", "historical"),
+        genreCategory("Mystery", "mystery"),
+        genreCategory("Harem", "harem"),
+        genreCategory("Slice of Life", "slice-of-life"),
+        genreCategory("Ecchi", "ecchi")
     )
 
     val fallbackLatest = listOf(
-        SamehadakuSeedItem("Hidarikiki no Eren", "$MAIN_ROOT/anime/hidarikiki-no-eren/"),
-        SamehadakuSeedItem("Aishiteru Game wo Owarasetai", "$MAIN_ROOT/anime/aishiteru-game-wo-owarasetai/"),
-        SamehadakuSeedItem("Marriagetoxin", "$MAIN_ROOT/anime/marriagetoxin/"),
-        SamehadakuSeedItem("Higeki no Genkyou to Naru Saikyou Season 2", "$MAIN_ROOT/anime/higeki-no-genkyou-to-naru-saikyou-season-2/"),
-        SamehadakuSeedItem("Liar Game", "$MAIN_ROOT/anime/liar-game/"),
-        SamehadakuSeedItem("Isekai Nonbiri Nouka Season 2", "$MAIN_ROOT/anime/isekai-nonbiri-nouka-season-2/"),
-        SamehadakuSeedItem("Tongari Boushi no Atelier", "$MAIN_ROOT/anime/tongari-boushi-no-atelier/"),
-        SamehadakuSeedItem("Kuroneko to Majo no Kyoushitsu", "$MAIN_ROOT/anime/kuroneko-to-majo-no-kyoushitsu/"),
-        SamehadakuSeedItem("One Piece", "$MAIN_ROOT/anime/one-piece/"),
-        SamehadakuSeedItem("Tsue to Tsurugi no Wistoria Season 2", "$MAIN_ROOT/anime/tsue-to-tsurugi-no-wistoria-season-2/")
+        SamehadakuSeedItem("Odebu Akujo ni Tensei shitara, Nazeka Last Boss Oujisama ni Shuuchaku sareteimasu", "$MAIN_ROOT/anime/odebu-akujo-ni-tensei-shitara-nazeka-last-boss-oujisama-ni-shuuchaku-sareteimasu/"),
+        SamehadakuSeedItem("Zombie no Afureta Sekai de Ore dake ga Osowarenai", "$MAIN_ROOT/anime/zombie-no-afureta-sekai-de-ore-dake-ga-osowarenai/"),
+        SamehadakuSeedItem("Sudachi no Maoujou", "$MAIN_ROOT/anime/sudachi-no-maoujou/"),
+        SamehadakuSeedItem("Majutsu wo Kiwamete Tabi ni Deta Tensei Elf", "$MAIN_ROOT/anime/majutsu-wo-kiwamete-tabi-ni-deta-tensei-elf/"),
+        SamehadakuSeedItem("Tantei wa Mou, Shindeiru S2", "$MAIN_ROOT/anime/tantei-wa-mou-shindeiru-s2/"),
+        SamehadakuSeedItem("Monster Strike: Mera×Death", "$MAIN_ROOT/anime/monster-strike-meraxdeath/"),
+        SamehadakuSeedItem("Psyren", "$MAIN_ROOT/anime/psyren/"),
+        SamehadakuSeedItem("Diamond no Ace Act II Season 2 Cour 2", "$MAIN_ROOT/anime/diamond-no-ace-act-ii-season-2-cour-2/"),
+        SamehadakuSeedItem("Dragon Ball Super: Beerus", "$MAIN_ROOT/anime/dragon-ball-super-beerus/"),
+        SamehadakuSeedItem("Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku", "$MAIN_ROOT/anime/shinja-zero-no-megami-sama-to-hajimeru-isekai-kouryaku/")
     )
 
     val fallbackTop = listOf(
-        SamehadakuSeedItem("One Piece", "$MAIN_ROOT/anime/one-piece/"),
-        SamehadakuSeedItem("Tsue to Tsurugi no Wistoria Season 2", "$MAIN_ROOT/anime/tsue-to-tsurugi-no-wistoria-season-2/"),
-        SamehadakuSeedItem("Tensei shitara Slime Datta Ken Season 4", "$MAIN_ROOT/anime/tensei-shitara-slime-datta-ken-season-4/"),
-        SamehadakuSeedItem("Tongari Boushi no Atelier", "$MAIN_ROOT/anime/tongari-boushi-no-atelier/"),
-        SamehadakuSeedItem("The Beginning After the End Season 2", "$MAIN_ROOT/anime/the-beginning-after-the-end-season-2/"),
-        SamehadakuSeedItem("Dr. Stone Season 4 Part 3", "$MAIN_ROOT/anime/dr-stone-season-4-part-3/"),
-        SamehadakuSeedItem("Yomi no Tsugai", "$MAIN_ROOT/anime/yomi-no-tsugai/"),
-        SamehadakuSeedItem("Classroom of the Elite Season 4", "$MAIN_ROOT/anime/classroom-of-the-elite-season-4/"),
-        SamehadakuSeedItem("Marriagetoxin", "$MAIN_ROOT/anime/marriagetoxin/"),
-        SamehadakuSeedItem("Higeki no Genkyou to Naru Saikyou Season 2", "$MAIN_ROOT/anime/higeki-no-genkyou-to-naru-saikyou-season-2/")
+        SamehadakuSeedItem("Black Clover Season 2", "$MAIN_ROOT/anime/black-clover-season-2/"),
+        SamehadakuSeedItem("Tokyo Revengers S4", "$MAIN_ROOT/anime/tokyo-revengers-s4/"),
+        SamehadakuSeedItem("Hotaru no Yomeiri", "$MAIN_ROOT/anime/hotaru-no-yomeiri/"),
+        SamehadakuSeedItem("Shuiro no Kamen", "$MAIN_ROOT/anime/shuiro-no-kamen/"),
+        SamehadakuSeedItem("Spirit Circle", "$MAIN_ROOT/anime/spirit-circle/"),
+        SamehadakuSeedItem("Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku", "$MAIN_ROOT/anime/shinja-zero-no-megami-sama-to-hajimeru-isekai-kouryaku/"),
+        SamehadakuSeedItem("Dragon Ball Super: Beerus", "$MAIN_ROOT/anime/dragon-ball-super-beerus/"),
+        SamehadakuSeedItem("#Zombie Sagashitemasu", "$MAIN_ROOT/anime/zombie-sagashitemasu/"),
+        SamehadakuSeedItem("Mission: Yozakura Family Season 2 Part 2", "$MAIN_ROOT/anime/mission-yozakura-family-season-2-part-2/"),
+        SamehadakuSeedItem("Ao no Hako Season 2", "$MAIN_ROOT/anime/ao-no-hako-season-2/")
     )
 
     val fallbackMovies = listOf(
-        SamehadakuSeedItem("Kimetsu no Yaiba – The Movie: Infinity Castle – Part 1: Akaza Returns", "$MAIN_ROOT/anime/kimetsu-no-yaiba-the-movie-infinity-castle-part-1-akaza-returns/", true),
-        SamehadakuSeedItem("Chainsaw Man Reze-hen", "$MAIN_ROOT/anime/chainsaw-man-reze-hen/", true),
-        SamehadakuSeedItem("Sidonia no Kishi Ai Tsumugu Hoshi", "$MAIN_ROOT/anime/sidonia-no-kishi-ai-tsumugu-hoshi/", true),
-        SamehadakuSeedItem("Overlord Movie 3 Sei Oukoku hen", "$MAIN_ROOT/anime/overlord-movie-3-sei-oukoku-hen/", true),
+        SamehadakuSeedItem("Assassination Classroom the Movie: Our Time", "$MAIN_ROOT/anime/assassination-classroom-the-movie-our-time/", true),
+        SamehadakuSeedItem("Black Clover: Mahou Tei no Ken", "$MAIN_ROOT/anime/black-clover-mahou-tei-no-ken/", true),
+        SamehadakuSeedItem("Blue Lock: Episode Nagi", "$MAIN_ROOT/anime/blue-lock-episode-nagi/", true),
+        SamehadakuSeedItem("Boku no Hero Academia the Movie 1: Futari no Hero", "$MAIN_ROOT/anime/movie-boku-no-hero-academia-the-movie-1-futari-no-hero/", true),
         SamehadakuSeedItem("Boku no Hero Academia the Movie 4", "$MAIN_ROOT/anime/boku-no-hero-academia-the-movie-4/", true),
-        SamehadakuSeedItem("Haikyuu!! Movie: Gomisuteba no Kessen", "$MAIN_ROOT/anime/haikyuu-movie-gomisuteba-no-kessen/", true),
-        SamehadakuSeedItem("Blue Lock: Episode Nagi", "$MAIN_ROOT/anime/blue-lock-episode-nagi/", true)
+        SamehadakuSeedItem("Chainsaw Man Reze-hen", "$MAIN_ROOT/anime/chainsaw-man-reze-hen-index/", true),
+        SamehadakuSeedItem("Digimon Adventure 02: The Beginning", "$MAIN_ROOT/anime/digimon-adventure-02-the-beginning/", true)
     )
 
 }

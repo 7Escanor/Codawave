@@ -46,5 +46,6 @@ data class SamehadakuAjaxPlayer(
     val post: String,
     val nume: String,
     val type: String,
-    val label: String
+    val label: String,
+    val embedUrl: String = ""
 )

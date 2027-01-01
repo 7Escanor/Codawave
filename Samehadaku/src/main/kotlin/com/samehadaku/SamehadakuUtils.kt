@@ -43,16 +43,21 @@ object SamehadakuUtils {
             return cleanTemplate.replace("%page%", pagePart).replace(duplicateSlashRegex, "/")
         }
         if (page <= 1) return cleanTemplate
-        return cleanTemplate.trimEnd('/') + "/page/$page/"
+        val queryIndex = cleanTemplate.indexOf('?')
+        val base = if (queryIndex >= 0) cleanTemplate.substring(0, queryIndex) else cleanTemplate
+        val query = if (queryIndex >= 0) cleanTemplate.substring(queryIndex) else ""
+        return base.trimEnd('/') + "/page/$page/" + query
     }
 
     fun titleBloatClean(value: String): String {
         return value.cleanEscaped()
+            .replace(Regex("(?i)^\\s*Nonton\\s+(?:Anime\\s+)?"), "")
             .replace(Regex("(?i)^\\s*(?:TV|OVA|ONA|Special|Movie)\\s+\\d+(?:\\.\\d+)?\\s+"), "")
             .replace(Regex("(?i)^\\s*TOP\\s*\\d+\\s+"), "")
             .replace(Regex("(?i)\\s+(?:Completed|Ongoing|Finished Airing|Currently Airing)\\s*$"), "")
-            .replace(Regex("(?i)\\b(Nonton|Streaming|Download|Anime|Subtitle|Sub Indo|Sub Indonesia|Batch|HD|Terbaru)\\b"), " ")
-            .replace(Regex("(?i)\\bSamehadaku\\b"), " ")
+            .replace(Regex("(?i)\\s+(?:Sub Indo|Sub Indonesia|Subtitle Indonesia)\\s*$"), "")
+            .replace(Regex("(?i)\\s*[-–|]\\s*Samehadaku\\s*$"), "")
+            .replace(Regex("(?i)\\s+Samehadaku\\s*$"), "")
             .replace(Regex("\\s+"), " ")
             .trim(' ', '-', '|', ':')
     }
@@ -138,6 +143,8 @@ object SamehadakuUtils {
             clean.contains("telegram") ||
             clean.contains("instagram.com") ||
             clean.contains("google.com/s2/favicons") ||
+            clean.contains("wp-admin/admin-ajax.php") ||
+            clean.contains("/wp-json/") ||
             clean.endsWith(".jpg") || clean.endsWith(".jpeg") || clean.endsWith(".png") || clean.endsWith(".webp") || clean.endsWith(".gif") || clean.endsWith(".svg")
     }
 
