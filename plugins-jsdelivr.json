@@ -530,13 +530,13 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/KisskhProvider.cs3",
         "status": 1,
-        "version": 19,
+        "version": 20,
         "name": "KisskhProvider",
         "internalName": "KisskhProvider",
         "authors": [
             "7Escanor"
         ],
-        "fileSize": 39826,
+        "fileSize": 39702,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "en",
         "tvTypes": [
@@ -547,10 +547,10 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=kisskh.co&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-f31fe3aff7bdef30fe1d139d106b53f72ae1bff796cc9c4a598da4fa719f69af",
-        "jarFileSize": 158247,
+        "fileHash": "sha256-584e21d95d3f5b42555c03775b91b89a5cb488e0ed2c33193959bbd4dd949f0d",
+        "jarFileSize": 157859,
         "jarUrl": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/KisskhProvider.jar",
-        "jarHash": "sha256-77e498aad9bbd996ad6453e46c81c6d4b826976f3d14b3af926032b3df04c7b5"
+        "jarHash": "sha256-b44b8c92c0cac526ea6d66730a78ecafa73f31be36489f19d77326ceda166381"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/KuramanimeProvider.cs3",
