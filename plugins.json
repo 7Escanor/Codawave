@@ -1,26 +1,5 @@
 [
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/4KHDHub.cs3",
-        "status": 1,
-        "version": 42,
-        "name": "4KHDHub",
-        "internalName": "4KHDHub",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "4K Movies Extension by HDHUB4U",
-        "fileSize": 66589,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Movie",
-            "TvSeries"
-        ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://4khdhub.dad&size=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-5ad210aa6fed63fb5724df1f7f10d5faf2a48d06c404510f04ae2df7b6821cbf"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Alqanime.cs3",
         "status": 1,
         "version": 34,
@@ -65,50 +44,6 @@
         "fileHash": "sha256-0665922d8ffc86bbece1782f83650f491290cb813528148bc15e62a442b1b313"
     },
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/AnimeBagus.cs3",
-        "status": 1,
-        "version": 12,
-        "name": "AnimeBagus",
-        "internalName": "AnimeBagus",
-        "authors": [
-            "7Escanor"
-        ],
-        "fileSize": 46953,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AnimeMovie",
-            "OVA",
-            "Anime",
-            "Movie"
-        ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=https://tv2.animebagus.com&sz=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-db01dc9cb8372cc69d9962f4d820111951aad30aa3de20c927d5260de7448834"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/AnimeIndo.cs3",
-        "status": 1,
-        "version": 27,
-        "name": "AnimeIndo",
-        "internalName": "AnimeIndo",
-        "authors": [
-            "7Escanor"
-        ],
-        "fileSize": 63521,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AnimeMovie",
-            "OVA",
-            "Anime",
-            "Movie"
-        ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=https://anime-indo.lol&sz=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-2c628bc5fd130b060aa859e43d2457f9627e93bc881faa3b394ec4ebdfcf86a1"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/AnimexinProvider.cs3",
         "status": 1,
         "version": 24,
@@ -129,50 +64,6 @@
         "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://animexin.dev&size=256",
         "apiVersion": 1,
         "fileHash": "sha256-50c5fd6cbd36994d58d482630de6c1d9a0e3b8a8102781c762310fac81758c80"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Astronime.cs3",
-        "status": 1,
-        "version": 10,
-        "name": "Astronime",
-        "internalName": "Astronime",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Astronime - anime subtitle Indonesia, runtime-clean parser, player_ajax, Turbovid HLS, and Hydrax/Abyss resolver flow",
-        "fileSize": 40436,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Anime",
-            "AnimeMovie",
-            "OVA"
-        ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://astronime.id&size=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-121323915c0a39eebb079cd3cba93efae1651791e84c222b83f19b5a5aa3d0b6"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Cinemax21Provider.cs3",
-        "status": 1,
-        "version": 14,
-        "name": "Cinemax21Provider",
-        "internalName": "Cinemax21Provider",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "CineMax21 — Streaming Movie and TV Series",
-        "fileSize": 241044,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AsianDrama",
-            "TvSeries",
-            "Movie"
-        ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://klikxxi.me&size=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-37babfb143f55dbe367593edce2ac078d75566e432a981067defa9f342ba432c"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DonghuastreamBackup.cs3",
@@ -218,28 +109,6 @@
         "fileHash": "sha256-f2a94f6e840620b6de243cf934ecdd698dd1180db781f7a66046a1e1935b14ca"
     },
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DracinSI.cs3",
-        "status": 1,
-        "version": 6,
-        "name": "DracinSI",
-        "internalName": "DracinSI",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Provider CloudStream untuk Dracin Sub Indo - drama China subtitle Indonesia.",
-        "fileSize": 25154,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AsianDrama",
-            "TvSeries",
-            "Movie"
-        ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=dramacinasubindo.com&sz=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-3489288444ea5736558523ddd64395bde90a8cc62eec5801d70dc199a57452b0"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Drakor.cs3",
         "status": 1,
         "version": 11,
@@ -261,28 +130,6 @@
         "iconUrl": "https://klikxxi.me/wp-content/uploads/2024/02/cropped-site-icon.png",
         "apiVersion": 1,
         "fileHash": "sha256-b4e5413defd092f7a1de6019228a6abb6f5ad7b60d7dbbb6c3bab056264c3f0f"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DrakoridProvider.cs3",
-        "status": 1,
-        "version": 24,
-        "name": "DrakoridProvider",
-        "internalName": "DrakoridProvider",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Drakor.id - drama Asia subtitle Indonesia.",
-        "fileSize": 73422,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AsianDrama",
-            "TvSeries",
-            "Movie"
-        ],
-        "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://drakorid.bar&size=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-d26527b673b70c076f2435416960e37dbf910d42bade38f45d719c0d5fd8009d"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DrakorKita.cs3",
@@ -349,28 +196,6 @@
         "iconUrl": "https://www.google.com/s2/favicons?domain=google.com&sz=256",
         "apiVersion": 1,
         "fileHash": "sha256-96b79f3a71689adf62f98bf2b2928374fb7de111fcf7cbe7ace4ccf8d2f0f3a9"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/FreeReels.cs3",
-        "status": 1,
-        "version": 30,
-        "name": "FreeReels",
-        "internalName": "FreeReels",
-        "authors": [
-            "AdiManu"
-        ],
-        "fileSize": 37717,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "TvSeries",
-            "Movie",
-            "Anime",
-            "AsianDrama"
-        ],
-        "iconUrl": "https://free-reels.com/free-reels.png",
-        "apiVersion": 1,
-        "fileHash": "sha256-4d5b37fb06d5e1d08a169ed2dd79bd230aa0b72606db168fe9747ec7ea972cce"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/GoojaraBackup.cs3",
@@ -681,27 +506,6 @@
         "fileHash": "sha256-5fc40b26a33541ca85349bd1b1f4a8107845b80f38961f5cb034c09be5bfe037"
     },
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Noxx.cs3",
-        "status": 3,
-        "version": 11,
-        "name": "Noxx",
-        "internalName": "Noxx",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Noxx",
-        "fileSize": 50171,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Movie",
-            "TvSeries"
-        ],
-        "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://noxx.to&size=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-2fab181d50f7e7ec28698bf57c74408d48e5b622c632d3fc84c86f46bd954e4f"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/OppaDrama.cs3",
         "status": 1,
         "version": 5,
@@ -768,28 +572,6 @@
         "fileHash": "sha256-b79ccb84432151c0bc37540b85c163c5bc166f97de873747abe538817d7856c1"
     },
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Sflix.cs3",
-        "status": 1,
-        "version": 5,
-        "name": "Sflix",
-        "internalName": "Sflix",
-        "authors": [
-            "7Escanor"
-        ],
-        "fileSize": 35718,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "TvSeries",
-            "Movie",
-            "Anime",
-            "AsianDrama"
-        ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://sflix.film&size=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-1a61519e4b0be34ee91cb530c8f424b8aba6e520f8bde19e0dd36f79a06ce66c"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Sokuja.cs3",
         "status": 1,
         "version": 5,
@@ -809,26 +591,5 @@
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://x6.sokuja.uk&size=128",
         "apiVersion": 1,
         "fileHash": "sha256-820b7be6b0acc4ae3da7b67307b86dfca27f206ac6a56bda6ed969faff47ea88"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/YLNime.cs3",
-        "status": 1,
-        "version": 3,
-        "name": "YLNime",
-        "internalName": "YLNime",
-        "authors": [
-            "7Escanor"
-        ],
-        "fileSize": 30882,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Anime",
-            "AnimeMovie",
-            "OVA"
-        ],
-        "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://ylnime.com&size=%size%",
-        "apiVersion": 1,
-        "fileHash": "sha256-216a10e19ed441ad036a446737122288f3685a15d2fb557438c1b1924248836c"
     }
 ]
