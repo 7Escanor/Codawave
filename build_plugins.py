@@ -211,6 +211,17 @@ def main():
             continue
 
         if internal_name not in new_plugins_map:
+            # If the plugin source folder was deleted, remove its stale CS3 and entry instead of preserving it.
+            if not os.path.isdir(os.path.join(src_dir, internal_name)):
+                for stale_name in {internal_name, name}:
+                    if not stale_name:
+                        continue
+                    stale_cs3 = os.path.join(builds_dir, f"{stale_name}.cs3")
+                    if os.path.exists(stale_cs3):
+                        os.remove(stale_cs3)
+                print(f"Removed deleted plugin: {internal_name}")
+                continue
+
             cs3_dest = os.path.join(builds_dir, f"{internal_name}.cs3")
             if not os.path.exists(cs3_dest) and name:
                 cs3_dest = os.path.join(builds_dir, f"{name}.cs3")
