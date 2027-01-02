@@ -748,14 +748,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Samehadaku.cs3",
         "status": 1,
-        "version": 36,
+        "version": 37,
         "name": "Samehadaku",
         "internalName": "Samehadaku",
         "authors": [
             "sad25kag"
         ],
         "description": "Samehadaku provider updated for the new samehada theme: fixed home/categories, detail episodes, search, and Sametv HLS playback resolution.",
-        "fileSize": 72042,
+        "fileSize": 72025,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -765,7 +765,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=samehadaku.care&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-70458da47c7a4f764b29634047a0e23bd6f678506493376200c98c7be7559969"
+        "fileHash": "sha256-b79ccb84432151c0bc37540b85c163c5bc166f97de873747abe538817d7856c1"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Sflix.cs3",
