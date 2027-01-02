@@ -24,14 +24,14 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/AnichinMoe.cs3",
         "status": 1,
-        "version": 49,
-        "name": "AnichinMoe",
+        "version": 50,
+        "name": "Anichin",
         "internalName": "AnichinMoe",
         "authors": [
             "7Escanor"
         ],
         "description": "Anichin Moe",
-        "fileSize": 59296,
+        "fileSize": 59295,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -41,7 +41,7 @@
         ],
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://anichin.club&size=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-0665922d8ffc86bbece1782f83650f491290cb813528148bc15e62a442b1b313"
+        "fileHash": "sha256-fd7bd0e9cad0c46ab4cc73a62ed2b1b85f4dced53e9e540840f6d992b1993ba6"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/AnimexinProvider.cs3",
@@ -68,8 +68,8 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DonghuastreamBackup.cs3",
         "status": 1,
-        "version": 20,
-        "name": "DonghuastreamBackup",
+        "version": 21,
+        "name": "Donghuastream",
         "internalName": "DonghuastreamBackup",
         "authors": [
             "7Escanor"
@@ -84,7 +84,7 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/Kohi-den/extensions-source/927f9c68fd64ce52f6212ae633d0f0585eca3545/src/en/donghuastream/res/mipmap-xxxhdpi/ic_launcher.png",
         "apiVersion": 1,
-        "fileHash": "sha256-c4c1024e13cc13f7abed26f849e6d9a9988f7fad5be48151c4fd2f13b07b2e51"
+        "fileHash": "sha256-9e15ac13f44325107f0f6d75c43c5870f9ac0b034294872b7fd6b4a89f3b1b0e"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Donghub.cs3",
@@ -157,14 +157,14 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/GoojaraBackup.cs3",
         "status": 1,
-        "version": 5,
-        "name": "GoojaraBackup",
+        "version": 6,
+        "name": "Goojara",
         "internalName": "GoojaraBackup",
         "authors": [
             "7Escanor"
         ],
         "description": "Movies and Series (Mostly 720p)",
-        "fileSize": 43912,
+        "fileSize": 43909,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -173,7 +173,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=goojara.to/&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-cd25b7cef4ef4709adc93059ccec4fe88a525f590117fce02c3140f195aecd55"
+        "fileHash": "sha256-b46109f9b011761326c915c27dc6a2e71385ee0bc06578ce9dcc723bf9305086"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/HidoriStreamProvider.cs3",
@@ -422,7 +422,7 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Moviebox.cs3",
         "status": 1,
-        "version": 32,
+        "version": 33,
         "name": "Moviebox",
         "internalName": "Moviebox",
         "authors": [
@@ -436,9 +436,9 @@
             "TvSeries",
             "Movie"
         ],
-        "iconUrl": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://movieboxhd.net&size=256",
+        "iconUrl": "https://raw.githubusercontent.com/7Escanor/Codawave/main/Moviebox/icon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-1d7cfc2b2ef88dd900543012bf5701e3a26ea4ef8ec5f1c0f8ca4de62d525714"
+        "fileHash": "sha256-113c15bf08b2d986d4c7f14ed5184ab1052a5fffca6bf09a3024252d35f4f95a"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/NontonDrakor.cs3",
@@ -465,14 +465,14 @@
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/OppaDrama.cs3",
         "status": 1,
-        "version": 5,
+        "version": 6,
         "name": "OppaDrama",
         "internalName": "OppaDrama",
         "authors": [
             "7Escanor"
         ],
         "description": "OppaDrama — Streaming Drama Korea, Movie and TV Series",
-        "fileSize": 92235,
+        "fileSize": 92233,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -482,7 +482,7 @@
         ],
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://oppa.biz&size=128",
         "apiVersion": 1,
-        "fileHash": "sha256-2126f954cbae89e69e7b448f4d11166a20e5ff71750b96938d6b86b469303d67"
+        "fileHash": "sha256-31369c1cec8a84d58e8841681bb1e103a541a2d089d0342cb66f40a84f7b3657"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/OtakudesuProvider.cs3",
