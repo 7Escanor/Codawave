@@ -40,7 +40,7 @@ import org.jsoup.parser.Parser
 class MovieBoxProvider : MainAPI() {
     private val playbackContext = MovieboxPlaybackContext()
     override var mainUrl = "https://api3.aoneroom.com"
-    override var name = "MovieBox"
+    override var name = "Moviebox"
     override var lang = "id"
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
     override var hasMainPage = true

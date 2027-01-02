@@ -1,7 +1,7 @@
 import java.util.Base64
 import java.util.Properties
 
-version = 33
+version = 34
 
 cloudstream {
     language = "id"
