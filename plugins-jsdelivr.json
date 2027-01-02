@@ -23,14 +23,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Alqanime.cs3",
         "status": 1,
-        "version": 33,
+        "version": 34,
         "name": "Alqanime",
         "internalName": "Alqanime",
         "authors": [
             "7Escanor"
         ],
         "description": "Nonton & Download Anime Subtitle Indonesia",
-        "fileSize": 73271,
+        "fileSize": 73264,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -40,7 +40,7 @@
         ],
         "iconUrl": "https://cloudstream.zvlz.my.id/icon/alqanime.png",
         "apiVersion": 1,
-        "fileHash": "sha256-5aaac556e0c04f28cb055be0d21ba0c5aaa508868555da6af4458fce2976a8d8"
+        "fileHash": "sha256-426b395ceb3f39103ffbf63f9b797466382d1ede41ed688c245e2d812d08f1af"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/AnichinMoe.cs3",
@@ -177,14 +177,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/DonghuastreamBackup.cs3",
         "status": 1,
-        "version": 19,
+        "version": 20,
         "name": "DonghuastreamBackup",
         "internalName": "DonghuastreamBackup",
         "authors": [
             "7Escanor"
         ],
         "description": "Donghuastream untuk donghua / Chinese anime.",
-        "fileSize": 40612,
+        "fileSize": 40599,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -193,7 +193,7 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/Kohi-den/extensions-source/927f9c68fd64ce52f6212ae633d0f0585eca3545/src/en/donghuastream/res/mipmap-xxxhdpi/ic_launcher.png",
         "apiVersion": 1,
-        "fileHash": "sha256-fa18d01bebafcd60e0768b683c7015f9ae5e47b5da3a571806ffcf14e3b61de7"
+        "fileHash": "sha256-c4c1024e13cc13f7abed26f849e6d9a9988f7fad5be48151c4fd2f13b07b2e51"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Donghub.cs3",
@@ -242,14 +242,14 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Drakor.cs3",
         "status": 1,
-        "version": 10,
+        "version": 11,
         "name": "Drakor",
         "internalName": "Drakor",
         "authors": [
             "7Escanor"
         ],
         "description": "Drakor — Streaming Drama Korean, Movie and TV Series",
-        "fileSize": 236520,
+        "fileSize": 236522,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -260,7 +260,7 @@
         ],
         "iconUrl": "https://klikxxi.me/wp-content/uploads/2024/02/cropped-site-icon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-f988406e837fb8edcfe0062f65737aca82def78222449f063369895ab86f264b"
+        "fileHash": "sha256-b4e5413defd092f7a1de6019228a6abb6f5ad7b60d7dbbb6c3bab056264c3f0f"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/DrakoridProvider.cs3",
