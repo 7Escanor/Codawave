@@ -109,29 +109,6 @@
         "fileHash": "sha256-f2a94f6e840620b6de243cf934ecdd698dd1180db781f7a66046a1e1935b14ca"
     },
     {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Drakor.cs3",
-        "status": 1,
-        "version": 11,
-        "name": "Drakor",
-        "internalName": "Drakor",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Drakor — Streaming Drama Korean, Movie and TV Series",
-        "fileSize": 236522,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "AsianDrama",
-            "TvSeries",
-            "Movie",
-            "Anime"
-        ],
-        "iconUrl": "https://klikxxi.me/wp-content/uploads/2024/02/cropped-site-icon.png",
-        "apiVersion": 1,
-        "fileHash": "sha256-b4e5413defd092f7a1de6019228a6abb6f5ad7b60d7dbbb6c3bab056264c3f0f"
-    },
-    {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/DrakorKita.cs3",
         "status": 3,
         "version": 16,
@@ -176,26 +153,6 @@
         "iconUrl": "https://www.google.com/s2/favicons?domain=www.dubbindo.site&sz=%size%",
         "apiVersion": 1,
         "fileHash": "sha256-9852e9efed6176ed6567795a978cf48568e70ccc48b4addd6ada3f029d6f46b8"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/Extractors.cs3",
-        "status": 1,
-        "version": 19,
-        "name": "Extractors",
-        "internalName": "Extractors",
-        "authors": [
-            "7Escanor"
-        ],
-        "description": "Extractors for my sources",
-        "fileSize": 35599,
-        "repositoryUrl": "https://github.com/7Escanor/Codawave",
-        "language": "id",
-        "tvTypes": [
-            "Others"
-        ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=google.com&sz=256",
-        "apiVersion": 1,
-        "fileHash": "sha256-96b79f3a71689adf62f98bf2b2928374fb7de111fcf7cbe7ace4ccf8d2f0f3a9"
     },
     {
         "url": "https://raw.githubusercontent.com/7Escanor/Codawave/builds/GoojaraBackup.cs3",
