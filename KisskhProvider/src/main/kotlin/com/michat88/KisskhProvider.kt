@@ -8,9 +8,8 @@ import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.INFER_TYPE
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.M3u8Helper
-import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import okhttp3.Interceptor
@@ -259,28 +258,27 @@ class KisskhProvider : MainAPI() {
         val kkey = app.get("$KisskhAPI${loadData.epsId}&version=2.8.10", timeout = 10000).parsedSafe<Key>()?.key ?:""
         
         app.get(
-            "$mainUrl/api/DramaList/Episode/${loadData.epsId}.png?err=false&ts=null&time=null&kkey=$kkey",
+            "$mainUrl/api/DramaList/Episode/${loadData.epsId}.png?err=false&ts=&time=&kkey=$kkey",
             referer = "$mainUrl/Drama/${getTitle("${loadData.title}")}/Episode-${loadData.eps}?id=${loadData.id}&ep=${loadData.epsId}&page=0&pageSize=100"
         ).parsedSafe<Sources>()?.let { source ->
             listOf(source.video, source.thirdParty).amap { link ->
                 safeApiCall {
                     if (link?.contains(".m3u8") == true) {
                         M3u8Helper.generateM3u8(
-                            this.name,
-                            fixUrl(link),
+                            "Kisskh",
+                            link,
                             referer = "$mainUrl/",
                             headers = mapOf("Origin" to mainUrl)
                         ).forEach(callback)
                     } else if (link?.contains("mp4") == true) {
                         callback.invoke(
                             newExtractorLink(
-                                this.name,
-                                this.name,
-                                url = fixUrl(link),
-                                INFER_TYPE
+                                "Kisskh",
+                                "Kisskh",
+                                link,
+                                ExtractorLinkType.VIDEO
                             ) {
                                 this.referer = mainUrl
-                                this.quality = Qualities.P720.value
                             }
                         )
                     } else {
