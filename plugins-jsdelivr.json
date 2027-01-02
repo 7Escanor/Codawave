@@ -422,13 +422,13 @@
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/Moviebox.cs3",
         "status": 1,
-        "version": 33,
+        "version": 34,
         "name": "Moviebox",
         "internalName": "Moviebox",
         "authors": [
             "7Escanor"
         ],
-        "fileSize": 149400,
+        "fileSize": 149403,
         "repositoryUrl": "https://github.com/7Escanor/Codawave",
         "language": "id",
         "tvTypes": [
@@ -438,7 +438,7 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/7Escanor/Codawave/main/Moviebox/icon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-113c15bf08b2d986d4c7f14ed5184ab1052a5fffca6bf09a3024252d35f4f95a"
+        "fileHash": "sha256-319aa2ec4e52753f4ec198a6d1501684e5c9b11e0e654d5a7ebf7e21f78eb518"
     },
     {
         "url": "https://cdn.jsdelivr.net/gh/7Escanor/Codawave@builds/NontonDrakor.cs3",
