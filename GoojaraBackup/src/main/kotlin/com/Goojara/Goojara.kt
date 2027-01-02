@@ -21,7 +21,7 @@ import java.util.regex.Pattern
 
 class Goojara : MainAPI() {
     override var mainUrl              = "https://ww1.goojara.to"
-    override var name                 = "Goojara [Backup]"
+    override var name                 = "Goojara"
     override val hasMainPage          = true
     override var lang                 = "id"
     override val hasDownloadSupport   = true

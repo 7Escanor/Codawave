@@ -59,6 +59,20 @@ def main():
     else:
         print(f"Warning: old plugins.json not found at {old_plugins_json_path}")
 
+    display_names = {}
+    display_names_file = os.path.join(src_dir, "plugin_display_names.properties")
+    if os.path.exists(display_names_file):
+        with open(display_names_file, "r", encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+                if key and value:
+                    display_names[key] = value
+
     ignored_folders = {
         ".git", ".github", ".vscode", "gradle", "temp_repos",
         "buildSrc", "Miro-Temp", "Phisher-Temp", "_patches", "builds",
@@ -235,6 +249,12 @@ def main():
             else:
                 print(f"Discarded old entry (no CS3 file found): {internal_name}")
 
+
+    # 10c. Apply optional display names without changing internalName or .cs3 filenames
+    for entry in new_plugins:
+        display_name = display_names.get(entry.get("internalName"))
+        if display_name:
+            entry["name"] = display_name
 
     # 11. Write final plugins.json to builds_dir directly
     final_plugins_json = os.path.join(builds_dir, "plugins.json")

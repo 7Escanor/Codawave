@@ -1,7 +1,7 @@
 import java.util.Base64
 import java.util.Properties
 
-version = 32
+version = 33
 
 cloudstream {
     language = "id"
@@ -10,7 +10,7 @@ cloudstream {
     status = 1
     tvTypes = listOf("AsianDrama", "TvSeries", "Movie")
 
-    iconUrl = "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://movieboxhd.net&size=256"
+    iconUrl = "https://raw.githubusercontent.com/7Escanor/Codawave/main/Moviebox/icon.png"
 }
 
 val localOrEnv: (String) -> String = { key ->

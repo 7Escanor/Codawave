@@ -1,4 +1,4 @@
-version = 5
+version = 6
 
 cloudstream {
     description = "OppaDrama — Streaming Drama Korea, Movie and TV Series"
